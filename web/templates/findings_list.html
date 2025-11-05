@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>All Findings - Castalia</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            font-family: 'SF Mono', 'Monaco', 'Cascadia Code', monospace;
+            margin: 0;
+            padding: 20px;
+            background: #1e1e1e;
+            color: #d4d4d4;
+        }
+
+        .header {
+            margin-bottom: 30px;
+            padding: 20px;
+            background: #252526;
+            border-left: 4px solid #4ec9b0;
+        }
+
+        h1 {
+            margin: 0 0 10px 0;
+            color: #4ec9b0;
+        }
+
+        .subtitle {
+            color: #858585;
+            font-size: 14px;
+            margin-top: 10px;
+        }
+
+        .back-link {
+            display: inline-block;
+            margin-top: 15px;
+            color: #4ec9b0;
+            text-decoration: none;
+            font-size: 14px;
+        }
+
+        .back-link:hover {
+            text-decoration: underline;
+        }
+
+        .user-info {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            font-size: 13px;
+            color: #858585;
+            margin-top: 15px;
+        }
+
+        .user-email {
+            color: #4ec9b0;
+        }
+
+        .logout-link {
+            color: #ce9178;
+            text-decoration: none;
+            border-bottom: 1px dotted rgba(206, 145, 120, 0.5);
+        }
+
+        .logout-link:hover {
+            color: #f14c4c;
+            border-bottom: 1px solid rgba(241, 76, 76, 0.9);
+        }
+
+        .section-toggle {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .toggle-btn {
+            padding: 12px 24px;
+            background: #252526;
+            color: #858585;
+            border: 1px solid #3e3e42;
+            cursor: pointer;
+            font-family: inherit;
+            font-size: 14px;
+            transition: all 0.2s;
+        }
+
+        .toggle-btn:hover {
+            background: #2d2d30;
+            border-color: #4ec9b0;
+        }
+
+        .toggle-btn.active {
+            background: #1e4d2b;
+            color: #4ec9b0;
+            border-color: #4ec9b0;
+        }
+
+        .filters {
+            background: #252526;
+            padding: 20px;
+            margin-bottom: 20px;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            align-items: end;
+        }
+
+        .filter-group {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .filter-label {
+            color: #858585;
+            font-size: 12px;
+            margin-bottom: 6px;
+            text-transform: uppercase;
+        }
+
+        .filter-input, .filter-select {
+            padding: 8px 12px;
+            background: #1e1e1e;
+            color: #d4d4d4;
+            border: 1px solid #3e3e42;
+            font-family: inherit;
+            font-size: 14px;
+        }
+
+        .filter-input:focus, .filter-select:focus {
+            outline: none;
+            border-color: #4ec9b0;
+        }
+
+        .filter-btn {
+            padding: 8px 20px;
+            background: #4ec9b0;
+            color: #1e1e1e;
+            border: none;
+            cursor: pointer;
+            font-family: inherit;
+            font-size: 14px;
+            font-weight: bold;
+        }
+
+        .filter-btn:hover {
+            background: #5fd9ba;
+        }
+
+        .filter-btn.secondary {
+            background: #3e3e42;
+            color: #858585;
+        }
+
+        .filter-btn.secondary:hover {
+            background: #4e4e52;
+        }
+
+        .results-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+            color: #858585;
+            font-size: 14px;
+        }
+
+        .findings-table {
+            background: #252526;
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 20px;
+        }
+
+        .findings-table thead {
+            background: #2d2d30;
+        }
+
+        .findings-table th {
+            padding: 12px;
+            text-align: left;
+            color: #4ec9b0;
+            font-weight: bold;
+            font-size: 12px;
+            text-transform: uppercase;
+            border-bottom: 2px solid #4ec9b0;
+        }
+
+        .findings-table td {
+            padding: 12px;
+            border-bottom: 1px solid #3e3e42;
+            font-size: 13px;
+        }
+
+        .findings-table tbody tr {
+            transition: background 0.2s;
+        }
+
+        .findings-table tbody tr:hover {
+            background: #2d2d30;
+        }
+
+        .severity-badge {
+            display: inline-block;
+            padding: 4px 10px;
+            border-radius: 3px;
+            font-size: 11px;
+            font-weight: bold;
+            text-transform: uppercase;
+        }
+
+        .severity-HIGH { background: #5a1e1e; color: #f14c4c; }
+        .severity-MEDIUM { background: #5a4d0a; color: #cca700; }
+        .severity-LOW { background: #3e3e42; color: #858585; }
+        .severity-CRITICAL { background: #3e0e0e; color: #ff6b6b; }
+
+        .decision-badge {
+            display: inline-block;
+            padding: 4px 10px;
+            border-radius: 3px;
+            font-size: 11px;
+            font-weight: bold;
+            text-transform: uppercase;
+        }
+
+        .decision-relevant { background: #5a1e1e; color: #f14c4c; }
+        .decision-irrelevant { background: #3e3e42; color: #858585; }
+        .decision-mitigated { background: #1e4d2b; color: #4ec9b0; }
+
+        .cve-link {
+            color: #4ec9b0;
+            text-decoration: none;
+            border-bottom: 1px dotted rgba(78, 201, 176, 0.5);
+        }
+
+        .cve-link:hover {
+            border-bottom: 1px solid #4ec9b0;
+        }
+
+        .action-link {
+            color: #4ec9b0;
+            text-decoration: none;
+            font-size: 12px;
+        }
+
+        .action-link:hover {
+            text-decoration: underline;
+        }
+
+        .pagination {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #252526;
+            padding: 15px 20px;
+        }
+
+        .pagination-controls {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .pagination-btn {
+            padding: 8px 16px;
+            background: #3e3e42;
+            color: #d4d4d4;
+            border: none;
+            cursor: pointer;
+            font-family: inherit;
+            font-size: 14px;
+        }
+
+        .pagination-btn:hover:not(:disabled) {
+            background: #4e4e52;
+        }
+
+        .pagination-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .pagination-info {
+            color: #858585;
+            font-size: 14px;
+        }
+
+        .page-input {
+            width: 60px;
+            padding: 6px;
+            background: #1e1e1e;
+            color: #d4d4d4;
+            border: 1px solid #3e3e42;
+            text-align: center;
+            font-family: inherit;
+        }
+
+        .no-results {
+            background: #252526;
+            padding: 40px;
+            text-align: center;
+            color: #858585;
+        }
+
+        .truncate {
+            max-width: 250px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .time-ago {
+            color: #858585;
+            font-size: 11px;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>📋 All Findings</h1>
+        <div class="subtitle">View, filter, and navigate all vulnerability findings</div>
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+            <a href="/" class="back-link">← Back to Triage</a>
+            {% if session.user_email %}
+            <div class="user-info">
+                <span class="user-email">{{ session.user_email }}</span>
+                <a href="/logout" class="logout-link">Logout</a>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Section Toggle -->
+    <div class="section-toggle">
+        <button class="toggle-btn {% if section == 'untriaged' %}active{% endif %}"
+                onclick="window.location.href='/findings?section=untriaged'">
+            Untriaged ({{ total_count if section == 'untriaged' else '...' }})
+        </button>
+        <button class="toggle-btn {% if section == 'triaged' %}active{% endif %}"
+                onclick="window.location.href='/findings?section=triaged'">
+            Triaged ({{ total_count if section == 'triaged' else '...' }})
+        </button>
+    </div>
+
+    <!-- Filters -->
+    <form class="filters" method="GET" action="/findings">
+        <input type="hidden" name="section" value="{{ section }}">
+
+        <div class="filter-group">
+            <label class="filter-label">Severity</label>
+            <select name="severity" class="filter-select">
+                <option value="">All</option>
+                {% for sev in severities %}
+                <option value="{{ sev }}" {% if severity == sev %}selected{% endif %}>{{ sev }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="filter-group">
+            <label class="filter-label">Resource Type</label>
+            <select name="resource_type" class="filter-select">
+                <option value="">All</option>
+                {% for rt in resource_types %}
+                <option value="{{ rt }}" {% if resource_type == rt %}selected{% endif %}>{{ rt }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="filter-group">
+            <label class="filter-label">Package Name</label>
+            <input type="text" name="package_name" value="{{ package_name }}"
+                   class="filter-input" placeholder="Search package...">
+        </div>
+
+        <div class="filter-group">
+            <button type="submit" class="filter-btn">Apply Filters</button>
+        </div>
+
+        <div class="filter-group">
+            <button type="button" class="filter-btn secondary"
+                    onclick="window.location.href='/findings?section={{ section }}'">
+                Clear Filters
+            </button>
+        </div>
+    </form>
+
+    <!-- Results Header -->
+    <div class="results-header">
+        <span>
+            Showing {{ ((page - 1) * page_size) + 1 }} - {{ min(page * page_size, total_count) }} of {{ total_count }} findings
+        </span>
+        <span>
+            {% if section == 'untriaged' %}
+            Sorted by Inspector Score (highest first)
+            {% else %}
+            Sorted by Triage Date (most recent first)
+            {% endif %}
+        </span>
+    </div>
+
+    <!-- Findings Table -->
+    {% if findings %}
+    <table class="findings-table">
+        <thead>
+            <tr>
+                <th>CVE ID</th>
+                <th>Vuln Type</th>
+                <th>Severity</th>
+                <th>Resource Type</th>
+                <th>Package Name</th>
+                <th>Version</th>
+                {% if section == 'untriaged' %}
+                <th>Inspector Score</th>
+                {% else %}
+                <th>Decision</th>
+                <th>Triaged By</th>
+                {% endif %}
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for finding in findings %}
+            <tr>
+                <td>
+                    {% if finding.cve_id %}
+                    <a href="https://nvd.nist.gov/vuln/detail/{{ finding.cve_id }}"
+                       target="_blank" rel="noopener noreferrer" class="cve-link">
+                        {{ finding.cve_id }}
+                    </a>
+                    {% else %}
+                    <span style="color: #858585;">No CVE</span>
+                    {% endif %}
+                </td>
+                <td>{{ finding.vulnerability_type or '-' }}</td>
+                <td>
+                    <span class="severity-badge severity-{{ finding.severity }}">
+                        {{ finding.severity }}
+                    </span>
+                </td>
+                <td>{{ finding.resource_type }}</td>
+                <td>{{ finding.package_name }}</td>
+                <td style="color: #858585;">{{ finding.package_version }}</td>
+                {% if section == 'untriaged' %}
+                <td style="font-weight: bold; color: #cca700;">
+                    {{ "%.1f"|format(finding.inspector_score) }}
+                </td>
+                {% else %}
+                <td>
+                    <span class="decision-badge decision-{{ finding.decision }}">
+                        {{ finding.decision }}
+                    </span>
+                </td>
+                <td>
+                    <div>{{ finding.analyst_name or 'Unknown' }}</div>
+                    <div class="time-ago">{{ finding.decided_at }}</div>
+                </td>
+                {% endif %}
+                <td>
+                    <a href="/?finding_id={{ finding.id }}" target="_blank"
+                       rel="noopener noreferrer" class="action-link">
+                        {% if section == 'untriaged' %}Start Triage →{% else %}View →{% endif %}
+                    </a>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <div class="no-results">
+        <p>No findings found with the current filters.</p>
+        <p><a href="/findings?section={{ section }}" style="color: #4ec9b0;">Clear filters</a> to see all results.</p>
+    </div>
+    {% endif %}
+
+    <!-- Pagination -->
+    {% if total_pages > 1 %}
+    <div class="pagination">
+        <div class="pagination-info">
+            Page {{ page }} of {{ total_pages }}
+        </div>
+
+        <div class="pagination-controls">
+            <button class="pagination-btn"
+                    {% if page <= 1 %}disabled{% endif %}
+                    onclick="navigateToPage({{ page - 1 }})">
+                ← Previous
+            </button>
+
+            <span style="color: #858585;">Jump to:</span>
+            <input type="number" class="page-input" min="1" max="{{ total_pages }}"
+                   value="{{ page }}" id="page-jump"
+                   onkeypress="if(event.key === 'Enter') jumpToPage()">
+
+            <button class="pagination-btn"
+                    {% if page >= total_pages %}disabled{% endif %}
+                    onclick="navigateToPage({{ page + 1 }})">
+                Next →
+            </button>
+        </div>
+    </div>
+    {% endif %}
+
+    <script>
+        function navigateToPage(pageNum) {
+            const url = new URL(window.location.href);
+            url.searchParams.set('page', pageNum);
+            window.location.href = url.toString();
+        }
+
+        function jumpToPage() {
+            const pageNum = document.getElementById('page-jump').value;
+            const maxPage = {{ total_pages }};
+            if (pageNum >= 1 && pageNum <= maxPage) {
+                navigateToPage(pageNum);
+            } else {
+                alert('Please enter a valid page number between 1 and ' + maxPage);
+            }
+        }
+    </script>
+</body>
+</html>

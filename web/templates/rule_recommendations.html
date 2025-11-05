@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Rule Recommendations - Castalia</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            font-family: 'SF Mono', 'Monaco', 'Cascadia Code', monospace;
+            margin: 0;
+            padding: 20px;
+            background: #1e1e1e;
+            color: #d4d4d4;
+        }
+
+        .header {
+            margin-bottom: 30px;
+            padding: 20px;
+            background: #252526;
+            border-left: 4px solid #4ec9b0;
+        }
+
+        h1 {
+            margin: 0 0 10px 0;
+            color: #4ec9b0;
+        }
+
+        .subtitle {
+            color: #858585;
+            font-size: 14px;
+        }
+
+        .recommendation-card {
+            background: #252526;
+            padding: 20px;
+            margin-bottom: 20px;
+            border-left: 4px solid #ce9178;
+        }
+
+        .recommendation-card.high-confidence {
+            border-left-color: #4ec9b0;
+        }
+
+        .recommendation-card.medium-confidence {
+            border-left-color: #cca700;
+        }
+
+        .recommendation-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+
+        .pattern-title {
+            font-size: 18px;
+            color: #4ec9b0;
+            font-weight: bold;
+        }
+
+        .confidence-badge {
+            padding: 6px 12px;
+            border-radius: 3px;
+            font-size: 14px;
+            font-weight: bold;
+        }
+
+        .confidence-high { background: #1e4d2b; color: #4ec9b0; }
+        .confidence-medium { background: #5a4d0a; color: #cca700; }
+
+        .recommendation-details {
+            display: grid;
+            grid-template-columns: auto 1fr;
+            gap: 10px;
+            margin: 15px 0;
+            font-size: 14px;
+        }
+
+        .detail-label {
+            color: #858585;
+            font-weight: bold;
+        }
+
+        .detail-value {
+            color: #d4d4d4;
+        }
+
+        .decision-badge {
+            display: inline-block;
+            padding: 4px 10px;
+            border-radius: 3px;
+            font-size: 12px;
+            text-transform: uppercase;
+        }
+
+        .decision-relevant { background: #5a1e1e; color: #f14c4c; }
+        .decision-irrelevant { background: #3e3e42; color: #858585; }
+        .decision-mitigated { background: #1e4d2b; color: #4ec9b0; }
+
+        .rule-code {
+            background: #1e1e1e;
+            padding: 15px;
+            margin: 15px 0;
+            border: 1px solid #3e3e42;
+            overflow-x: auto;
+        }
+
+        .rule-code pre {
+            margin: 0;
+            color: #d4d4d4;
+            font-size: 13px;
+        }
+
+        .action-buttons {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+        }
+
+        .approve-btn {
+            flex: 1;
+            padding: 12px;
+            background: #0e639c;
+            border: none;
+            color: white;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+            font-family: inherit;
+        }
+
+        .approve-btn:hover {
+            background: #1177bb;
+        }
+
+        .reject-btn {
+            padding: 12px 24px;
+            background: #5a5a5a;
+            border: none;
+            color: white;
+            font-size: 14px;
+            cursor: pointer;
+            font-family: inherit;
+        }
+
+        .reject-btn:hover {
+            background: #6e6e6e;
+        }
+
+        .nav-link {
+            display: inline-block;
+            margin-top: 20px;
+            padding: 10px 20px;
+            background: #3e3e42;
+            color: #d4d4d4;
+            text-decoration: none;
+            font-size: 14px;
+        }
+
+        .nav-link:hover {
+            background: #094771;
+        }
+
+        .no-recommendations {
+            background: #252526;
+            padding: 40px;
+            text-align: center;
+            color: #858585;
+        }
+
+        .stats-summary {
+            display: flex;
+            gap: 20px;
+            margin-bottom: 20px;
+            padding: 15px;
+            background: #252526;
+        }
+
+        .stat-box {
+            flex: 1;
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 32px;
+            color: #4ec9b0;
+            font-weight: bold;
+        }
+
+        .stat-label {
+            font-size: 12px;
+            color: #858585;
+            margin-top: 5px;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🤖 Automated Rule Recommendations</h1>
+        <p class="subtitle">
+            Based on your triage history, these patterns have been detected and can be automated.
+            Review and approve rules to reduce future manual work.
+        </p>
+    </div>
+
+    {% if recommendations %}
+    <div class="stats-summary">
+        <div class="stat-box">
+            <div class="stat-value">{{ recommendations|length }}</div>
+            <div class="stat-label">Rules Recommended</div>
+        </div>
+        <div class="stat-box">
+            <div class="stat-value">
+                {% set high_conf = recommendations|selectattr('confidence', '>=', 0.9)|list|length %}
+                {{ high_conf }}
+            </div>
+            <div class="stat-label">High Confidence (>90%)</div>
+        </div>
+        <div class="stat-box">
+            <div class="stat-value">
+                {% set total_samples = recommendations|sum(attribute='sample_size') %}
+                {{ total_samples }}
+            </div>
+            <div class="stat-label">Total Triage Samples</div>
+        </div>
+    </div>
+
+    {% for rec in recommendations %}
+    <div class="recommendation-card {% if rec.confidence >= 0.9 %}high-confidence{% else %}medium-confidence{% endif %}">
+        <div class="recommendation-header">
+            <span class="pattern-title">{{ rec.pattern }}</span>
+            <span class="confidence-badge {% if rec.confidence >= 0.9 %}confidence-high{% else %}confidence-medium{% endif %}">
+                {{ "%.0f"|format(rec.confidence * 100) }}% confident
+            </span>
+        </div>
+
+        <div class="recommendation-details">
+            <span class="detail-label">Rule Type:</span>
+            <span class="detail-value">{{ rec.type.replace('_', ' ').title() }}</span>
+
+            <span class="detail-label">Decision:</span>
+            <span class="detail-value">
+                <span class="decision-badge decision-{{ rec.decision }}">{{ rec.decision }}</span>
+            </span>
+
+            <span class="detail-label">Based on:</span>
+            <span class="detail-value">{{ rec.sample_size }} consistent triage decisions</span>
+
+            <span class="detail-label">Common Rationale:</span>
+            <span class="detail-value">{{ rec.rationale }}</span>
+        </div>
+
+        <details>
+            <summary style="cursor: pointer; color: #858585; margin: 15px 0;">
+                View generated rule code
+            </summary>
+            <div class="rule-code">
+                <pre>{{ rec.rule_code }}</pre>
+            </div>
+        </details>
+
+        <div class="action-buttons">
+            <button class="approve-btn" onclick="approveRule({{ loop.index0 }})">
+                ✓ Approve & Add to Rules
+            </button>
+            <button class="reject-btn" onclick="rejectRule({{ loop.index0 }})">
+                ✗ Not Now
+            </button>
+        </div>
+    </div>
+    {% endfor %}
+
+    {% else %}
+    <div class="no-recommendations">
+        <h2>No Rule Recommendations Yet</h2>
+        <p>Continue triaging findings to build pattern data.</p>
+        <p style="margin-top: 20px; color: #858585;">
+            Rules are recommended after 5+ consistent decisions on the same pattern.
+        </p>
+    </div>
+    {% endif %}
+
+    <a href="/" class="nav-link">← Back to Triage</a>
+
+    <script>
+        const recommendations = {{ recommendations|tojson }};
+
+        function approveRule(index) {
+            const rec = recommendations[index];
+
+            if (confirm(`Approve rule: "${rec.pattern}"?\n\nThis will auto-classify future findings matching this pattern.`)) {
+                fetch('/approve_rule', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({recommendation: rec})
+                })
+                .then(r => r.json())
+                .then(data => {
+                    alert('Rule approved! It will be active on next sync.');
+                    location.reload();
+                });
+            }
+        }
+
+        function rejectRule(index) {
+            // Just hide the card for now
+            event.target.closest('.recommendation-card').style.display = 'none';
+        }
+    </script>
+</body>
+</html>

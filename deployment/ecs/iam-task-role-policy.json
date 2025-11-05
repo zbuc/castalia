@@ -1,0 +1,50 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "InspectorReadAccess",
+      "Effect": "Allow",
+      "Action": [
+        "inspector2:ListFindings",
+        "inspector2:GetFindings",
+        "inspector2:BatchGetFreeTrialInfo",
+        "inspector2:GetFindingsReportStatus",
+        "inspector2:ListFindingAggregations"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "InspectorSuppressionAccess",
+      "Effect": "Allow",
+      "Action": [
+        "inspector2:CreateSuppression",
+        "inspector2:ListSuppressions",
+        "inspector2:GetSuppression",
+        "inspector2:UpdateSuppression",
+        "inspector2:DeleteSuppression"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "EFSAccess",
+      "Effect": "Allow",
+      "Action": [
+        "elasticfilesystem:ClientMount",
+        "elasticfilesystem:ClientWrite",
+        "elasticfilesystem:DescribeMountTargets",
+        "elasticfilesystem:DescribeFileSystems"
+      ],
+      "Resource": "arn:aws:elasticfilesystem:*:*:file-system/*"
+    },
+    {
+      "Sid": "CloudWatchLogs",
+      "Effect": "Allow",
+      "Action": [
+        "logs:CreateLogGroup",
+        "logs:CreateLogStream",
+        "logs:PutLogEvents"
+      ],
+      "Resource": "arn:aws:logs:*:*:log-group:/ecs/castalia*"
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+# Dockerfile for AWS Lambda deployment
+# Uses AWS Lambda Web Adapter to run Flask app in Lambda
+
+FROM public.ecr.aws/lambda/python:3.11
+
+# Install dependencies
+COPY requirements.txt ${LAMBDA_TASK_ROOT}/
+RUN pip install -r requirements.txt --target "${LAMBDA_TASK_ROOT}"
+
+# Copy application code
+COPY web/ ${LAMBDA_TASK_ROOT}/web/
+COPY src/ ${LAMBDA_TASK_ROOT}/src/
+COPY data/ ${LAMBDA_TASK_ROOT}/data/
+
+# Install AWS Lambda Web Adapter
+# This allows Flask to run as-is in Lambda
+COPY --from=public.ecr.aws/awsguru/aws-lambda-adapter:0.8.4 /lambda-adapter /opt/extensions/lambda-adapter
+
+# Environment variables for Lambda Web Adapter
+ENV PORT=8080
+ENV AWS_LWA_INVOKE_MODE=response_stream
+ENV AWS_LWA_READINESS_CHECK_PORT=8080
+ENV AWS_LWA_READINESS_CHECK_PATH=/
+
+# Default database path for Lambda (EFS mount)
+ENV DB_PATH=/mnt/efs/triage.db
+
+# Set working directory
+WORKDIR ${LAMBDA_TASK_ROOT}
+
+# Health check command for Lambda Web Adapter
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+  CMD curl -f http://localhost:8080/ || exit 1
+
+# Run Flask app
+# Lambda Web Adapter will intercept Lambda events and forward as HTTP requests
+CMD ["python", "-m", "flask", "--app", "web.triage_ui", "run", "--host", "0.0.0.0", "--port", "8080"]

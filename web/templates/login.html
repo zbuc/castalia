@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Login - Castalia</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            font-family: 'SF Mono', 'Monaco', 'Cascadia Code', monospace;
+            margin: 0;
+            padding: 0;
+            background: #1e1e1e;
+            color: #d4d4d4;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        .login-container {
+            background: #252526;
+            padding: 60px 50px;
+            border-left: 4px solid #4ec9b0;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+            max-width: 500px;
+            text-align: center;
+        }
+
+        h1 {
+            color: #4ec9b0;
+            font-size: 32px;
+            margin: 0 0 20px 0;
+        }
+
+        .subtitle {
+            color: #858585;
+            font-size: 16px;
+            margin-bottom: 40px;
+            line-height: 1.6;
+        }
+
+        .login-btn {
+            display: inline-block;
+            padding: 16px 48px;
+            background: #4ec9b0;
+            color: #1e1e1e;
+            text-decoration: none;
+            font-size: 18px;
+            font-weight: bold;
+            border-radius: 4px;
+            transition: background 0.2s;
+        }
+
+        .login-btn:hover {
+            background: #5fd9ba;
+        }
+
+        .icon {
+            font-size: 64px;
+            margin-bottom: 20px;
+        }
+
+        .info-box {
+            margin-top: 40px;
+            padding: 20px;
+            background: #1e1e1e;
+            border-radius: 4px;
+            text-align: left;
+        }
+
+        .info-box h3 {
+            color: #4ec9b0;
+            font-size: 14px;
+            margin: 0 0 10px 0;
+            text-transform: uppercase;
+        }
+
+        .info-box p {
+            color: #858585;
+            font-size: 13px;
+            margin: 5px 0;
+            line-height: 1.5;
+        }
+    </style>
+</head>
+<body>
+    <div class="login-container">
+        <div class="icon">🔒</div>
+        <h1>Castalia</h1>
+        <p class="subtitle">
+            AWS Inspector Vulnerability Triage Assistant
+            <br>
+            Authentication required to access this application
+        </p>
+
+        <a href="/auth/start_oauth" class="login-btn">Login with {{ provider_name }}</a>
+
+        <div class="info-box">
+            <h3>Authorized Access Only</h3>
+            <p>• This application requires authentication via {{ provider_name }}</p>
+            <p>• Access is restricted to authorized email domains</p>
+            <p>• Your session will expire after inactivity</p>
+        </div>
+    </div>
+</body>
+</html>

@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Error - Castalia</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            font-family: 'SF Mono', 'Monaco', 'Cascadia Code', monospace;
+            margin: 0;
+            padding: 0;
+            background: #1e1e1e;
+            color: #d4d4d4;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        .error-container {
+            background: #252526;
+            padding: 60px 50px;
+            border-left: 4px solid #f14c4c;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+            max-width: 600px;
+            text-align: center;
+        }
+
+        .icon {
+            font-size: 64px;
+            margin-bottom: 20px;
+        }
+
+        h1 {
+            color: #f14c4c;
+            font-size: 28px;
+            margin: 0 0 20px 0;
+        }
+
+        .error-message {
+            color: #d4d4d4;
+            font-size: 16px;
+            margin-bottom: 40px;
+            line-height: 1.6;
+            padding: 20px;
+            background: #1e1e1e;
+            border-radius: 4px;
+            font-family: monospace;
+        }
+
+        .action-buttons {
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+        }
+
+        .btn {
+            display: inline-block;
+            padding: 16px 32px;
+            text-decoration: none;
+            font-size: 16px;
+            font-weight: bold;
+            border-radius: 4px;
+            transition: all 0.2s;
+        }
+
+        .btn-primary {
+            background: #4ec9b0;
+            color: #1e1e1e;
+        }
+
+        .btn-primary:hover {
+            background: #5fd9ba;
+        }
+
+        .btn-secondary {
+            background: #3e3e42;
+            color: #d4d4d4;
+            border: 1px solid #858585;
+        }
+
+        .btn-secondary:hover {
+            background: #505053;
+        }
+
+        .info-text {
+            margin-top: 30px;
+            color: #858585;
+            font-size: 13px;
+        }
+    </style>
+</head>
+<body>
+    <div class="error-container">
+        <div class="icon">⚠️</div>
+        <h1>{{ error_title or "Error" }}</h1>
+        <div class="error-message">
+            {{ error_message or "An unexpected error occurred." }}
+        </div>
+
+        <div class="action-buttons">
+            <a href="/login" class="btn btn-primary">Try Again</a>
+            <a href="/" class="btn btn-secondary">Go Home</a>
+        </div>
+
+        <div class="info-text">
+            If this problem persists, please contact your system administrator.
+        </div>
+    </div>
+</body>
+</html>

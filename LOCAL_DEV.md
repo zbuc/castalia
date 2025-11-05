@@ -1,0 +1,666 @@
+# Local Development Guide
+
+Production-like local development environment without AWS dependencies.
+
+## Why This Approach?
+
+**Goal**: Catch bugs before deployment by developing in an environment that closely mirrors AWS production.
+
+### Environment Parity
+
+| Component | Production (AWS) | Local Development |
+|-----------|------------------|-------------------|
+| **Container** | ECS Fargate | Docker Compose |
+| **Database** | SQLite on EFS | SQLite on local volume |
+| **Inspector Data** | AWS Inspector API | Sample JSON files |
+| **Networking** | VPC, ALB | Docker network |
+| **Environment Vars** | ECS Task Definition | docker-compose.yml |
+| **Code** | Immutable container | Hot-reload volumes |
+
+**Result**: 95% environment parity = fewer production bugs.
+
+## Quick Start
+
+### Prerequisites
+
+1. **Install just** (task runner)
+   ```bash
+   # macOS
+   brew install just
+
+   # Linux
+   curl --proto '=https' --tlsv1.2 -sSf https://just.systems/install.sh | bash
+
+   # Or via cargo
+   cargo install just
+   ```
+
+2. **Install Docker**
+   ```bash
+   # macOS: Docker Desktop
+   # Linux: docker.io + docker-compose
+   ```
+
+3. **Python 3.9+** (for native development)
+
+### Option 1: Docker Compose (Recommended)
+
+**Closest to production** - Uses same container as AWS.
+
+```bash
+# See all available commands
+just
+
+# Start everything
+just up
+
+# View at http://localhost:5000
+```
+
+That's it! The container automatically:
+- Loads sample Inspector data
+- Initializes database
+- Starts Flask app with hot-reload
+
+### Option 2: Native Python
+
+**Faster iteration** - No container rebuild needed.
+
+```bash
+# One-time setup
+just setup
+
+# Activate virtual environment
+source venv/bin/activate
+
+# Load sample data
+just load-sample-data
+
+# Start development server
+just dev
+```
+
+## Common Tasks (via Justfile)
+
+### Development
+
+```bash
+# Start application
+just dev              # Native Python (fast iteration)
+just up               # Docker Compose (production-like)
+just up-detached      # Docker in background
+
+# Stop
+just down             # Stop containers
+
+# View logs
+just logs             # Stream logs
+
+# Shell into container
+just shell            # Open bash in running container
+```
+
+### Data Management
+
+```bash
+# Load sample findings
+just load-sample-data
+
+# View database stats
+just db-stats
+
+# Backup database
+just backup-db
+
+# Export training data
+just export-training
+
+# Generate rule recommendations
+just recommend-rules
+```
+
+### Code Quality
+
+```bash
+# Format code
+just format
+
+# Lint code
+just lint
+
+# Run tests
+just test
+
+# Security scan
+just security-scan
+```
+
+### Deployment
+
+```bash
+# Deploy to AWS
+just deploy             # Build, push ECR, update ECS
+just deploy-terraform   # Full Terraform deployment
+
+# Individual steps
+just build              # Build Docker image
+just push-ecr           # Push to ECR
+just deploy-ecs         # Update ECS service
+
+# AWS operations
+just aws-logs           # View CloudWatch logs
+just aws-shell          # SSH into ECS container
+just aws-status         # Check deployment status
+```
+
+### Utilities
+
+```bash
+# Health check
+just health
+
+# Clean up
+just clean              # Remove cache files
+just clean-all          # Remove venv, data, containers
+
+# Check for updates
+just check-updates
+```
+
+## Sample Data
+
+### What's Included
+
+`data/sample_inspector_findings.json` contains 10 realistic findings:
+
+- **Severities**: Critical, High, Medium, Low
+- **Resource types**: Lambda, EC2, ECS
+- **Vulnerabilities**: Real CVE patterns (axios, openssl, log4j, etc.)
+- **Variety**: Different packages, versions, architectures
+
+### Loading Sample Data
+
+Automatic (Docker):
+```bash
+just up  # Automatically loads on startup
+```
+
+Manual (Native):
+```bash
+python scripts/load_sample_data.py
+```
+
+With extra test scenarios:
+```bash
+python scripts/load_sample_data.py --with-extras
+```
+
+### Creating Custom Sample Data
+
+Add your own findings to `data/sample_inspector_findings.json`:
+
+```json
+{
+  "findingArn": "arn:aws:inspector2:...",
+  "awsAccountId": "123456789012",
+  "type": "PACKAGE_VULNERABILITY",
+  "severity": "HIGH",
+  "status": "ACTIVE",
+  "firstObservedAt": "2024-01-20T10:00:00Z",
+  "lastObservedAt": "2024-01-20T10:00:00Z",
+  "inspectorScore": 8.5,
+  "resources": [{
+    "id": "arn:aws:lambda:us-east-1:123456789012:function:my-function",
+    "type": "AWS_LAMBDA_FUNCTION"
+  }],
+  "packageVulnerabilityDetails": {
+    "vulnerabilityId": "CVE-2024-12345",
+    "vulnerablePackages": [{
+      "name": "package-name",
+      "version": "1.0.0",
+      "architecture": "noarch",
+      "fixedInVersion": "1.1.0"
+    }]
+  }
+}
+```
+
+Then reload:
+```bash
+just load-sample-data
+```
+
+## Development Workflow
+
+### Typical Day
+
+```bash
+# Morning: Start environment
+just up-detached
+
+# Code changes (auto-reload with volumes)
+vim src/rules.py
+
+# Test changes
+open http://localhost:5000
+
+# Triage some findings, test bulk operations
+# Check rule recommendations
+open http://localhost:5000/rule_recommendations
+
+# Afternoon: Code quality
+just format
+just lint
+just test
+
+# Backup work
+just backup-db
+
+# Evening: Stop environment
+just down
+```
+
+### Testing a Feature End-to-End
+
+Example: Testing new rule recommendation logic
+
+```bash
+# 1. Start fresh
+just clean-all
+just up
+
+# 2. Load sample data
+just load-sample-data --with-extras
+
+# 3. Triage ~20 findings with consistent patterns
+
+# 4. Generate recommendations
+just recommend-rules
+
+# 5. View in UI
+open http://localhost:5000/rule_recommendations
+
+# 6. Approve a rule
+
+# 7. Reload findings to test auto-classification
+```
+
+## Hot Reload
+
+### What Auto-Reloads?
+
+**Docker Compose** (with volumes):
+- ✅ Python code (`src/`, `web/`)
+- ✅ Templates (`web/templates/`)
+- ✅ Database changes
+- ❌ `requirements.txt` changes (need rebuild)
+- ❌ `Dockerfile` changes (need rebuild)
+
+**Native Python** (with Flask debug):
+- ✅ Everything except dependencies
+
+### When to Rebuild
+
+Rebuild required when you change:
+- `Dockerfile`
+- `requirements.txt`
+- Environment variables
+
+```bash
+just down
+just up  # Rebuilds automatically
+```
+
+## Environment Variables
+
+### Local Development
+
+Set in `docker-compose.yml` or `.env`:
+
+```bash
+# .env file (create in project root)
+FLASK_ENV=development
+FLASK_DEBUG=1
+LOCAL_DEV=true
+USE_SAMPLE_DATA=true
+
+# Optional: Real AWS credentials for testing Inspector sync
+# AWS_REGION=us-east-1
+# AWS_ACCESS_KEY_ID=...
+# AWS_SECRET_ACCESS_KEY=...
+```
+
+### Production Parity
+
+Match production environment variables:
+
+```bash
+# Get from Terraform
+cd deployment/terraform
+terraform output task_definition_env_vars
+```
+
+## Debugging
+
+### View Logs
+
+```bash
+# Docker Compose
+just logs
+
+# Filter for errors
+docker-compose logs | grep ERROR
+
+# Native Python
+# Logs appear in terminal where you ran `just dev`
+```
+
+### Interactive Debugging
+
+```bash
+# Add breakpoint in code
+import pdb; pdb.set_trace()
+
+# Docker: Attach to container
+docker attach castalia-web
+
+# Native: Already interactive in terminal
+```
+
+### Database Inspection
+
+```bash
+# Open SQLite CLI
+sqlite3 output/triage.db
+
+# Example queries
+.tables
+SELECT COUNT(*) FROM findings;
+SELECT decision, COUNT(*) FROM triage_decisions GROUP BY decision;
+.quit
+```
+
+### Common Issues
+
+#### Port 5000 Already in Use
+
+```bash
+# Find process
+lsof -i :5000
+
+# Kill it
+kill -9 <PID>
+
+# Or use different port
+# Edit docker-compose.yml: "5001:5000"
+```
+
+#### Container Won't Start
+
+```bash
+# View detailed logs
+docker-compose logs web
+
+# Common fixes:
+just down
+just clean
+just up
+```
+
+#### Database Locked
+
+```bash
+# Close all connections
+just down
+
+# Remove lock file
+rm output/triage.db-wal
+rm output/triage.db-shm
+
+# Restart
+just up
+```
+
+#### Sample Data Not Loading
+
+```bash
+# Manual load
+python scripts/load_sample_data.py
+
+# Check file exists
+ls -la data/sample_inspector_findings.json
+
+# Verify JSON is valid
+cat data/sample_inspector_findings.json | python -m json.tool
+```
+
+## Testing Like Production
+
+### Simulate Production Scenarios
+
+#### 1. Test Inspector Sync (with sample data)
+
+```python
+# scripts/test_inspector_sync.py
+from src.inspector_sync import InspectorSync
+
+syncer = InspectorSync()
+# Uses sample data instead of AWS API
+syncer.sync_all(days_back=30)
+```
+
+#### 2. Test Multi-Container Setup
+
+Uncomment sync service in `docker-compose.yml`:
+
+```yaml
+sync:
+  build: .
+  # ... (see file for full config)
+```
+
+Then:
+```bash
+just up
+# Now have both web and sync containers running
+```
+
+#### 3. Test Resource Limits
+
+Add to `docker-compose.yml`:
+
+```yaml
+web:
+  deploy:
+    resources:
+      limits:
+        cpus: '0.5'      # Same as ECS
+        memory: 1024M    # Same as ECS
+```
+
+#### 4. Test Database Persistence
+
+```bash
+# Triage some findings
+just up
+# ... triage work ...
+
+# Destroy and recreate
+just down
+just up
+
+# Data should persist (in ./output volume)
+```
+
+## Performance Profiling
+
+### Measure Triage Time
+
+Built into UI - tracks `time_spent_seconds` in database.
+
+```sql
+SELECT AVG(time_spent_seconds) as avg_time_per_finding
+FROM triage_decisions
+WHERE time_spent_seconds > 0;
+```
+
+### Profile Python Code
+
+```bash
+pip install py-spy
+
+# Profile running server
+py-spy top --pid $(pgrep -f "python.*triage_ui")
+
+# Generate flamegraph
+py-spy record -o profile.svg --pid $(pgrep -f "python.*triage_ui")
+```
+
+## Pre-Deployment Checklist
+
+Before deploying to AWS:
+
+- [ ] All tests passing (`just test`)
+- [ ] Code formatted (`just format`)
+- [ ] No lint errors (`just lint`)
+- [ ] Tested with Docker Compose (`just up`)
+- [ ] Sample data works (`just load-sample-data`)
+- [ ] Rule recommendations work (`just recommend-rules`)
+- [ ] Database backup works (`just backup-db`)
+- [ ] Health check passes (`just health`)
+- [ ] Reviewed changes (`git diff`)
+
+## CI/CD Integration
+
+### GitHub Actions Example
+
+```yaml
+# .github/workflows/test.yml
+name: Test
+
+on: [push, pull_request]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+
+      - uses: extractions/setup-just@v1
+
+      - name: Setup Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+
+      - name: Setup environment
+        run: just setup
+
+      - name: Load sample data
+        run: just load-sample-data
+
+      - name: Run tests
+        run: just test
+
+      - name: Lint
+        run: just lint
+```
+
+## Advanced Usage
+
+### Custom Justfile Recipes
+
+Add your own commands to `justfile`:
+
+```just
+# My custom task
+my-task:
+    echo "Running my custom task..."
+    python scripts/my_script.py
+```
+
+### Multiple Environments
+
+```bash
+# docker-compose.dev.yml
+# docker-compose.staging.yml
+
+# Use specific config
+docker-compose -f docker-compose.dev.yml up
+```
+
+### Database Migrations
+
+```bash
+# Create migration
+cat > scripts/migrations/001_add_column.sql <<EOF
+ALTER TABLE findings ADD COLUMN new_field TEXT;
+EOF
+
+# Apply
+sqlite3 output/triage.db < scripts/migrations/001_add_column.sql
+```
+
+## Differences from Production
+
+| Aspect | Local Dev | AWS Production |
+|--------|-----------|----------------|
+| Inspector data | Static JSON | Live API |
+| Database | Local SQLite file | SQLite on EFS |
+| Scaling | Single container | Auto-scaling ECS |
+| HTTPS | HTTP only | HTTPS via ALB |
+| Logs | Console/Docker logs | CloudWatch |
+| Secrets | Environment vars | Secrets Manager (optional) |
+| Monitoring | Manual | CloudWatch + Insights |
+| Backups | Manual (`just backup-db`) | Automatic (EFS backups) |
+
+## Tips
+
+### Speed Up Docker Builds
+
+```dockerfile
+# Dockerfile - use build cache
+# Order matters: least to most frequently changed
+COPY requirements.txt .
+RUN pip install -r requirements.txt  # Cached unless requirements change
+COPY . .  # Last, changes frequently
+```
+
+### Reduce Disk Usage
+
+```bash
+# Remove old images
+docker system prune -a
+
+# Remove unused volumes
+docker volume prune
+```
+
+### Work Offline
+
+```bash
+# Pull images first
+docker-compose pull
+
+# Then work offline with cached images
+just up
+```
+
+## Getting Help
+
+1. Check this guide
+2. Run `just health` for diagnostics
+3. Check logs: `just logs`
+4. Review sample data: `cat data/sample_inspector_findings.json | jq`
+5. Test components individually:
+   ```bash
+   python src/inspector_sync.py --help
+   python src/rule_recommender.py --analyze
+   ```
+
+## Resources
+
+- [Justfile Documentation](https://just.systems/man/en/)
+- [Docker Compose Reference](https://docs.docker.com/compose/)
+- [Flask Debug Mode](https://flask.palletsprojects.com/en/latest/debugging/)
+- [SQLite CLI](https://sqlite.org/cli.html)

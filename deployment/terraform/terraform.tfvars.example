@@ -1,0 +1,55 @@
+# Copy this file to terraform.tfvars and customize for your environment
+# cp terraform.tfvars.example terraform.tfvars
+
+# AWS Configuration
+aws_region = "us-east-1"
+
+# Project Configuration
+project_name = "castalia"
+environment  = "production"
+
+# VPC Configuration
+vpc_cidr             = "10.0.0.0/16"
+availability_zones   = ["us-east-1a", "us-east-1b"]
+public_subnet_cidrs  = ["10.0.1.0/24", "10.0.2.0/24"]
+private_subnet_cidrs = ["10.0.10.0/24", "10.0.11.0/24"]
+
+# ECS Configuration
+container_cpu    = 512  # 0.5 vCPU
+container_memory = 1024 # 1 GB
+desired_count    = 1
+
+# Auto-scaling (optional)
+enable_autoscaling = false
+min_capacity       = 1
+max_capacity       = 3
+
+# ALB Configuration
+enable_https = false # Set to true if you have an ACM certificate
+# certificate_arn = "arn:aws:acm:us-east-1:123456789012:certificate/..." # Uncomment if enable_https = true
+
+# Inspector Sync Configuration
+sync_interval_seconds = 3600 # 1 hour
+sync_days_back        = 30
+
+# Cost Optimization
+enable_fargate_spot = false # Set to true for 70% cost savings (may have interruptions)
+
+# Backup Configuration
+enable_efs_backup      = true
+backup_retention_days  = 30
+
+# Monitoring
+enable_container_insights = true
+log_retention_days        = 30
+
+# Rule Recommendations
+rule_recommendation_min_confidence = 0.85
+rule_recommendation_min_samples    = 5
+
+# Additional Tags
+additional_tags = {
+  Owner       = "Security Team"
+  CostCenter  = "Security"
+  Compliance  = "SOC2"
+}

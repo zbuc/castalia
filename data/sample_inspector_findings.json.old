@@ -1,0 +1,272 @@
+[
+  {
+    "findingArn": "arn:aws:inspector2:us-east-1:123456789012:finding/0e1a2b3c4d5e6f7g8h9i0j1k2l3m4n5o",
+    "awsAccountId": "123456789012",
+    "type": "PACKAGE_VULNERABILITY",
+    "severity": "HIGH",
+    "status": "ACTIVE",
+    "firstObservedAt": "2024-01-15T10:30:00Z",
+    "lastObservedAt": "2024-01-20T14:22:00Z",
+    "inspectorScore": 8.5,
+    "resources": [
+      {
+        "id": "arn:aws:lambda:us-east-1:123456789012:function:api-handler",
+        "type": "AWS_LAMBDA_FUNCTION"
+      }
+    ],
+    "packageVulnerabilityDetails": {
+      "vulnerabilityId": "CVE-2023-45857",
+      "vulnerablePackages": [
+        {
+          "name": "axios",
+          "version": "0.21.1",
+          "architecture": "noarch",
+          "fixedInVersion": "1.6.1"
+        }
+      ]
+    }
+  },
+  {
+    "findingArn": "arn:aws:inspector2:us-east-1:123456789012:finding/1f2a3b4c5d6e7f8g9h0i1j2k3l4m5n6o",
+    "awsAccountId": "123456789012",
+    "type": "PACKAGE_VULNERABILITY",
+    "severity": "MEDIUM",
+    "status": "ACTIVE",
+    "firstObservedAt": "2024-01-18T08:15:00Z",
+    "lastObservedAt": "2024-01-20T08:15:00Z",
+    "inspectorScore": 6.2,
+    "resources": [
+      {
+        "id": "arn:aws:ec2:us-east-1:123456789012:instance/i-1234567890abcdef0",
+        "type": "AWS_EC2_INSTANCE"
+      }
+    ],
+    "packageVulnerabilityDetails": {
+      "vulnerabilityId": "CVE-2023-12345",
+      "vulnerablePackages": [
+        {
+          "name": "openssl",
+          "version": "1.1.1k",
+          "architecture": "x86_64",
+          "fixedInVersion": "1.1.1n"
+        }
+      ]
+    }
+  },
+  {
+    "findingArn": "arn:aws:inspector2:us-east-1:123456789012:finding/2g3b4c5d6e7f8g9h0i1j2k3l4m5n6o7p",
+    "awsAccountId": "123456789012",
+    "type": "PACKAGE_VULNERABILITY",
+    "severity": "CRITICAL",
+    "status": "ACTIVE",
+    "firstObservedAt": "2024-01-19T12:00:00Z",
+    "lastObservedAt": "2024-01-20T12:00:00Z",
+    "inspectorScore": 9.8,
+    "resources": [
+      {
+        "id": "arn:aws:ec2:us-east-1:123456789012:instance/i-0987654321fedcba0",
+        "type": "AWS_EC2_INSTANCE"
+      }
+    ],
+    "packageVulnerabilityDetails": {
+      "vulnerabilityId": "CVE-2024-99999",
+      "vulnerablePackages": [
+        {
+          "name": "log4j-core",
+          "version": "2.14.0",
+          "architecture": "noarch",
+          "fixedInVersion": "2.17.1"
+        }
+      ]
+    }
+  },
+  {
+    "findingArn": "arn:aws:inspector2:us-east-1:123456789012:finding/3h4c5d6e7f8g9h0i1j2k3l4m5n6o7p8q",
+    "awsAccountId": "123456789012",
+    "type": "PACKAGE_VULNERABILITY",
+    "severity": "LOW",
+    "status": "ACTIVE",
+    "firstObservedAt": "2024-01-16T09:30:00Z",
+    "lastObservedAt": "2024-01-20T09:30:00Z",
+    "inspectorScore": 3.1,
+    "resources": [
+      {
+        "id": "arn:aws:lambda:us-east-1:123456789012:function:data-processor",
+        "type": "AWS_LAMBDA_FUNCTION"
+      }
+    ],
+    "packageVulnerabilityDetails": {
+      "vulnerabilityId": "CVE-2023-67890",
+      "vulnerablePackages": [
+        {
+          "name": "lodash",
+          "version": "4.17.19",
+          "architecture": "noarch",
+          "fixedInVersion": "4.17.21"
+        }
+      ]
+    }
+  },
+  {
+    "findingArn": "arn:aws:inspector2:us-east-1:123456789012:finding/4i5d6e7f8g9h0i1j2k3l4m5n6o7p8q9r",
+    "awsAccountId": "123456789012",
+    "type": "PACKAGE_VULNERABILITY",
+    "severity": "HIGH",
+    "status": "ACTIVE",
+    "firstObservedAt": "2024-01-17T14:20:00Z",
+    "lastObservedAt": "2024-01-20T14:20:00Z",
+    "inspectorScore": 7.8,
+    "resources": [
+      {
+        "id": "arn:aws:ecs:us-east-1:123456789012:task-definition/web-app:12",
+        "type": "AWS_ECS_TASK_DEFINITION"
+      }
+    ],
+    "packageVulnerabilityDetails": {
+      "vulnerabilityId": "CVE-2023-54321",
+      "vulnerablePackages": [
+        {
+          "name": "urllib3",
+          "version": "1.26.4",
+          "architecture": "noarch",
+          "fixedInVersion": "1.26.18"
+        }
+      ]
+    }
+  },
+  {
+    "findingArn": "arn:aws:inspector2:us-east-1:123456789012:finding/5j6e7f8g9h0i1j2k3l4m5n6o7p8q9r0s",
+    "awsAccountId": "123456789012",
+    "type": "PACKAGE_VULNERABILITY",
+    "severity": "MEDIUM",
+    "status": "ACTIVE",
+    "firstObservedAt": "2024-01-14T11:45:00Z",
+    "lastObservedAt": "2024-01-20T11:45:00Z",
+    "inspectorScore": 5.9,
+    "resources": [
+      {
+        "id": "arn:aws:lambda:us-east-1:123456789012:function:auth-service",
+        "type": "AWS_LAMBDA_FUNCTION"
+      }
+    ],
+    "packageVulnerabilityDetails": {
+      "vulnerabilityId": "CVE-2023-11111",
+      "vulnerablePackages": [
+        {
+          "name": "express",
+          "version": "4.17.1",
+          "architecture": "noarch",
+          "fixedInVersion": "4.18.2"
+        }
+      ]
+    }
+  },
+  {
+    "findingArn": "arn:aws:inspector2:us-east-1:123456789012:finding/6k7f8g9h0i1j2k3l4m5n6o7p8q9r0s1t",
+    "awsAccountId": "123456789012",
+    "type": "PACKAGE_VULNERABILITY",
+    "severity": "HIGH",
+    "status": "ACTIVE",
+    "firstObservedAt": "2024-01-13T16:10:00Z",
+    "lastObservedAt": "2024-01-20T16:10:00Z",
+    "inspectorScore": 8.1,
+    "resources": [
+      {
+        "id": "arn:aws:ec2:us-east-1:123456789012:instance/i-abcdef1234567890",
+        "type": "AWS_EC2_INSTANCE"
+      }
+    ],
+    "packageVulnerabilityDetails": {
+      "vulnerabilityId": "CVE-2023-22222",
+      "vulnerablePackages": [
+        {
+          "name": "glibc",
+          "version": "2.31-0ubuntu9.2",
+          "architecture": "amd64",
+          "fixedInVersion": "2.31-0ubuntu9.9"
+        }
+      ]
+    }
+  },
+  {
+    "findingArn": "arn:aws:inspector2:us-east-1:123456789012:finding/7l8g9h0i1j2k3l4m5n6o7p8q9r0s1t2u",
+    "awsAccountId": "123456789012",
+    "type": "PACKAGE_VULNERABILITY",
+    "severity": "LOW",
+    "status": "ACTIVE",
+    "firstObservedAt": "2024-01-12T13:25:00Z",
+    "lastObservedAt": "2024-01-20T13:25:00Z",
+    "inspectorScore": 2.7,
+    "resources": [
+      {
+        "id": "arn:aws:lambda:us-east-1:123456789012:function:notification-handler",
+        "type": "AWS_LAMBDA_FUNCTION"
+      }
+    ],
+    "packageVulnerabilityDetails": {
+      "vulnerabilityId": "CVE-2023-33333",
+      "vulnerablePackages": [
+        {
+          "name": "moment",
+          "version": "2.29.1",
+          "architecture": "noarch",
+          "fixedInVersion": "2.29.4"
+        }
+      ]
+    }
+  },
+  {
+    "findingArn": "arn:aws:inspector2:us-east-1:123456789012:finding/8m9h0i1j2k3l4m5n6o7p8q9r0s1t2u3v",
+    "awsAccountId": "123456789012",
+    "type": "PACKAGE_VULNERABILITY",
+    "severity": "MEDIUM",
+    "status": "ACTIVE",
+    "firstObservedAt": "2024-01-11T10:00:00Z",
+    "lastObservedAt": "2024-01-20T10:00:00Z",
+    "inspectorScore": 6.5,
+    "resources": [
+      {
+        "id": "arn:aws:ecs:us-east-1:123456789012:task-definition/api-backend:5",
+        "type": "AWS_ECS_TASK_DEFINITION"
+      }
+    ],
+    "packageVulnerabilityDetails": {
+      "vulnerabilityId": "CVE-2023-44444",
+      "vulnerablePackages": [
+        {
+          "name": "requests",
+          "version": "2.25.1",
+          "architecture": "noarch",
+          "fixedInVersion": "2.31.0"
+        }
+      ]
+    }
+  },
+  {
+    "findingArn": "arn:aws:inspector2:us-east-1:123456789012:finding/9n0i1j2k3l4m5n6o7p8q9r0s1t2u3v4w",
+    "awsAccountId": "123456789012",
+    "type": "PACKAGE_VULNERABILITY",
+    "severity": "CRITICAL",
+    "status": "ACTIVE",
+    "firstObservedAt": "2024-01-10T15:40:00Z",
+    "lastObservedAt": "2024-01-20T15:40:00Z",
+    "inspectorScore": 9.9,
+    "resources": [
+      {
+        "id": "arn:aws:ec2:us-east-1:123456789012:instance/i-fedcba0987654321",
+        "type": "AWS_EC2_INSTANCE"
+      }
+    ],
+    "packageVulnerabilityDetails": {
+      "vulnerabilityId": "CVE-2023-55555",
+      "vulnerablePackages": [
+        {
+          "name": "sudo",
+          "version": "1.8.31-1ubuntu1.2",
+          "architecture": "amd64",
+          "fixedInVersion": "1.8.31-1ubuntu1.5"
+        }
+      ]
+    }
+  }
+]

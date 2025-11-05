@@ -1,0 +1,83 @@
+
+services:
+  # Main web application
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: castalia-web
+    ports:
+      - "6500:6500"
+    environment:
+      # AWS configuration (optional for local dev)
+      - AWS_REGION=${AWS_REGION:-us-east-1}
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID:-}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY:-}
+      - AWS_SESSION_TOKEN=${AWS_SESSION_TOKEN:-}
+
+      # Flask configuration
+      - FLASK_ENV=${FLASK_ENV:-development}
+      - FLASK_DEBUG=${FLASK_DEBUG:-1}
+
+      # Application configuration
+      - LOCAL_DEV=true
+      - USE_SAMPLE_DATA=${USE_SAMPLE_DATA:-true}
+
+    volumes:
+      # Persist database and output
+      - ./output:/app/output
+
+      # Mount source for hot reload (development only)
+      - ./src:/app/src
+      - ./web:/app/web
+      - ./data:/app/data
+
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:6500/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+    networks:
+      - castalia-net
+
+    restart: unless-stopped
+
+  # Background sync service (disabled by default in local dev)
+  # Uncomment if you want to test sync functionality
+  # sync:
+  #   build:
+  #     context: .
+  #     dockerfile: Dockerfile
+  #   container_name: castalia-sync
+  #   environment:
+  #     - AWS_REGION=${AWS_REGION:-us-east-1}
+  #     - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID:-}
+  #     - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY:-}
+  #     - LOCAL_DEV=true
+  #     - USE_SAMPLE_DATA=true
+  #   volumes:
+  #     - ./output:/app/output
+  #     - ./data:/app/data
+  #   networks:
+  #     - castalia-net
+  #   command: >
+  #     sh -c "while true; do
+  #       if [ -f /app/data/sample_inspector_findings.json ]; then
+  #         echo 'Loading sample data...';
+  #         python scripts/load_sample_data.py;
+  #       fi;
+  #       echo 'Sleeping for 1 hour...';
+  #       sleep 3600;
+  #     done"
+  #   restart: unless-stopped
+
+networks:
+  castalia-net:
+    driver: bridge
+
+# Optional: Use named volumes for production-like persistence
+volumes:
+  castalia-data:
+    driver: local
