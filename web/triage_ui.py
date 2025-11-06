@@ -498,6 +498,7 @@ def findings_list():
 
     # Get query parameters
     section = request.args.get("section", "untriaged")  # untriaged or triaged
+    grouped = request.args.get("grouped", "false").lower() == "true"
     page = int(request.args.get("page", 1))
     severity = request.args.get("severity", "")
     resource_type = request.args.get("resource_type", "")
@@ -533,6 +534,55 @@ def findings_list():
     # Build WHERE clause
     where_sql = "WHERE " + " AND ".join(where_clauses) if where_clauses else ""
 
+    # Handle grouped view for untriaged findings
+    if grouped and section == "untriaged":
+        # Fetch ALL untriaged findings (with filters) for grouping
+        findings_query = f"""
+            SELECT f.id, f.cve_id, f.vulnerability_type, f.severity, f.resource_type,
+                   f.package_name, f.package_version, f.inspector_score, f.resource_id,
+                   f.fixed_version, f.file_path, f.source_lambda_layer_arn
+            FROM findings f
+            {join_clause}
+            {where_sql}
+            ORDER BY f.inspector_score DESC
+        """
+        c.execute(findings_query, params)
+        all_findings = [dict(row) for row in c.fetchall()]
+
+        # Build groups
+        groups, ungrouped = build_untriaged_groups(all_findings, c)
+
+        # Get total count
+        total_count = len(all_findings)
+
+        # Get unique values for filter dropdowns
+        c.execute("SELECT DISTINCT severity FROM findings ORDER BY severity")
+        severities = [row["severity"] for row in c.fetchall() if row["severity"]]
+
+        c.execute("SELECT DISTINCT resource_type FROM findings ORDER BY resource_type")
+        resource_types = [
+            row["resource_type"] for row in c.fetchall() if row["resource_type"]
+        ]
+
+        conn.close()
+
+        return render_template(
+            "findings_list.html",
+            groups=groups,
+            ungrouped=ungrouped,
+            section=section,
+            grouped=True,
+            total_count=total_count,
+            # Filters
+            severity=severity,
+            resource_type=resource_type,
+            package_name=package_name,
+            # Filter options
+            severities=severities,
+            resource_types=resource_types,
+        )
+
+    # Standard paginated view (ungrouped or triaged)
     # Get total count
     count_query = f"""
         SELECT COUNT(*) as total
@@ -587,6 +637,7 @@ def findings_list():
         "findings_list.html",
         findings=findings,
         section=section,
+        grouped=False,
         page=page,
         total_pages=total_pages,
         total_count=total_count,
@@ -786,6 +837,253 @@ def bulk_preview():
     )
 
 
+def find_similar_findings_by_pattern(pattern_type, pattern_data, cursor, columns="id, resource_id"):
+    """
+    Reusable function to find similar findings based on pattern type.
+
+    Args:
+        pattern_type: Type of pattern to match
+        pattern_data: Dict with pattern parameters (cve_id, package_name, etc.)
+        cursor: SQLite cursor
+        columns: Columns to select (default: "id, resource_id")
+
+    Returns:
+        List of matching findings
+    """
+    if pattern_type == "cve_and_resource_type":
+        cursor.execute(
+            f"""
+            SELECT {columns} FROM findings
+            WHERE cve_id = ? AND resource_type = ?
+        """,
+            (pattern_data["cve_id"], pattern_data["resource_type"]),
+        )
+
+    elif pattern_type == "same_cve_all_resources":
+        cursor.execute(
+            f"""
+            SELECT {columns} FROM findings
+            WHERE cve_id = ?
+        """,
+            (pattern_data["cve_id"],),
+        )
+
+    elif pattern_type == "same_package_and_resource":
+        cursor.execute(
+            f"""
+            SELECT {columns} FROM findings
+            WHERE package_name = ? AND cve_id = ? AND resource_type = ?
+        """,
+            (pattern_data["package_name"], pattern_data["cve_id"], pattern_data["resource_type"]),
+        )
+
+    elif pattern_type == "same_package_version":
+        cursor.execute(
+            f"""
+            SELECT {columns} FROM findings
+            WHERE package_name = ? AND package_version = ? AND resource_type = ?
+        """,
+            (pattern_data["package_name"], pattern_data["package_version"], pattern_data["resource_type"]),
+        )
+
+    elif pattern_type == "same_lambda_layer":
+        cursor.execute(
+            f"""
+            SELECT {columns} FROM findings
+            WHERE source_lambda_layer_arn = ? AND source_lambda_layer_arn != ''
+        """,
+            (pattern_data.get("source_lambda_layer_arn", ""),),
+        )
+
+    return cursor.fetchall()
+
+
+def build_untriaged_groups(findings, cursor):
+    """
+    Group untriaged findings by similarity patterns.
+
+    Groups findings using pattern-matching logic in priority order:
+    1. Same Lambda layer (most specific)
+    2. Same CVE + Package + Resource type
+    3. Same CVE + Resource type
+    4. Same Package/Version + Resource type
+
+    Args:
+        findings: List of findings to group
+        cursor: SQLite cursor for querying similar findings
+
+    Returns:
+        List of group dicts with metadata
+    """
+    groups = []
+    processed_ids = set()
+
+    # Convert findings to dict for easier access
+    findings_dict = {f['id']: dict(f) for f in findings}
+
+    # Priority 1: Group by Lambda layer
+    for finding in findings:
+        if finding['id'] in processed_ids:
+            continue
+
+        if finding.get('source_lambda_layer_arn'):
+            layer_arn = finding['source_lambda_layer_arn']
+
+            # Find all findings with same layer
+            similar = find_similar_findings_by_pattern(
+                "same_lambda_layer",
+                {"source_lambda_layer_arn": layer_arn},
+                cursor,
+                columns="*"
+            )
+
+            if len(similar) > 1:  # Only group if multiple findings
+                group_findings = [dict(f) for f in similar]
+                for f in group_findings:
+                    processed_ids.add(f['id'])
+
+                # Build group metadata
+                groups.append(_build_group_metadata(
+                    group_findings,
+                    "same_lambda_layer",
+                    f"Lambda Layer: ...{layer_arn[-20:]}",
+                    {"source_lambda_layer_arn": layer_arn}
+                ))
+
+    # Priority 2: Group by CVE + Package + Resource
+    for finding in findings:
+        if finding['id'] in processed_ids:
+            continue
+
+        if finding.get('cve_id') and finding.get('package_name'):
+            similar = find_similar_findings_by_pattern(
+                "same_package_and_resource",
+                {
+                    "cve_id": finding['cve_id'],
+                    "package_name": finding['package_name'],
+                    "resource_type": finding['resource_type']
+                },
+                cursor,
+                columns="*"
+            )
+
+            if len(similar) > 1:
+                group_findings = [dict(f) for f in similar]
+                for f in group_findings:
+                    processed_ids.add(f['id'])
+
+                groups.append(_build_group_metadata(
+                    group_findings,
+                    "same_package_and_resource",
+                    f"{finding['cve_id']} in {finding['package_name']} ({finding['resource_type']})",
+                    {
+                        "cve_id": finding['cve_id'],
+                        "package_name": finding['package_name'],
+                        "resource_type": finding['resource_type']
+                    }
+                ))
+
+    # Priority 3: Group by CVE + Resource type
+    for finding in findings:
+        if finding['id'] in processed_ids:
+            continue
+
+        if finding.get('cve_id'):
+            similar = find_similar_findings_by_pattern(
+                "cve_and_resource_type",
+                {
+                    "cve_id": finding['cve_id'],
+                    "resource_type": finding['resource_type']
+                },
+                cursor,
+                columns="*"
+            )
+
+            if len(similar) > 1:
+                group_findings = [dict(f) for f in similar]
+                for f in group_findings:
+                    processed_ids.add(f['id'])
+
+                groups.append(_build_group_metadata(
+                    group_findings,
+                    "cve_and_resource_type",
+                    f"{finding['cve_id']} ({finding['resource_type']})",
+                    {
+                        "cve_id": finding['cve_id'],
+                        "resource_type": finding['resource_type']
+                    }
+                ))
+
+    # Priority 4: Group by Package/Version + Resource type
+    for finding in findings:
+        if finding['id'] in processed_ids:
+            continue
+
+        if finding.get('package_name') and finding.get('package_version'):
+            similar = find_similar_findings_by_pattern(
+                "same_package_version",
+                {
+                    "package_name": finding['package_name'],
+                    "package_version": finding['package_version'],
+                    "resource_type": finding['resource_type']
+                },
+                cursor,
+                columns="*"
+            )
+
+            if len(similar) > 1:
+                group_findings = [dict(f) for f in similar]
+                for f in group_findings:
+                    processed_ids.add(f['id'])
+
+                groups.append(_build_group_metadata(
+                    group_findings,
+                    "same_package_version",
+                    f"{finding['package_name']} {finding['package_version']} ({finding['resource_type']})",
+                    {
+                        "package_name": finding['package_name'],
+                        "package_version": finding['package_version'],
+                        "resource_type": finding['resource_type']
+                    }
+                ))
+
+    # Add ungrouped findings as individual "groups" (optional - for completeness)
+    ungrouped = [dict(f) for f in findings if f['id'] not in processed_ids]
+
+    return groups, ungrouped
+
+
+def _build_group_metadata(group_findings, pattern_type, title, pattern_data):
+    """Helper to build group metadata from findings list."""
+    # Calculate inspector score range
+    scores = [f['inspector_score'] for f in group_findings if f.get('inspector_score')]
+    score_range = {
+        'min': min(scores) if scores else 0,
+        'max': max(scores) if scores else 0,
+        'avg': sum(scores) / len(scores) if scores else 0
+    }
+
+    # Get unique resource types
+    resource_types = sorted(set(f['resource_type'] for f in group_findings if f.get('resource_type')))
+
+    # Get severity breakdown
+    severity_counts = {}
+    for f in group_findings:
+        sev = f.get('severity', 'UNKNOWN')
+        severity_counts[sev] = severity_counts.get(sev, 0) + 1
+
+    return {
+        'pattern_type': pattern_type,
+        'pattern_data': pattern_data,
+        'title': title,
+        'count': len(group_findings),
+        'findings': group_findings,
+        'resource_types': resource_types,
+        'score_range': score_range,
+        'severity_counts': severity_counts
+    }
+
+
 @app.route("/bulk_action", methods=["POST"])
 def bulk_action():
     """Apply decision to similar findings."""
@@ -795,57 +1093,8 @@ def bulk_action():
     conn.row_factory = sqlite3.Row
     c = conn.cursor()
 
-    # Find similar findings based on pattern
-    # Default: CVE + resource_type (most common safe pattern)
-    if data["pattern_type"] == "cve_and_resource_type":
-        c.execute(
-            """
-            SELECT id, resource_id FROM findings
-            WHERE cve_id = ? AND resource_type = ?
-        """,
-            (data["cve_id"], data["resource_type"]),
-        )
-
-    elif data["pattern_type"] == "same_cve_all_resources":
-        # Use with caution - applies across all resource types
-        c.execute(
-            """
-            SELECT id, resource_id FROM findings
-            WHERE cve_id = ?
-        """,
-            (data["cve_id"],),
-        )
-
-    elif data["pattern_type"] == "same_package_and_resource":
-        c.execute(
-            """
-            SELECT id, resource_id FROM findings
-            WHERE package_name = ? AND cve_id = ? AND resource_type = ?
-        """,
-            (data["package_name"], data["cve_id"], data["resource_type"]),
-        )
-
-    elif data["pattern_type"] == "same_package_version":
-        # Same package/version across same resource type
-        c.execute(
-            """
-            SELECT id, resource_id FROM findings
-            WHERE package_name = ? AND package_version = ? AND resource_type = ?
-        """,
-            (data["package_name"], data["package_version"], data["resource_type"]),
-        )
-
-    elif data["pattern_type"] == "same_lambda_layer":
-        # Match all findings from the same Lambda layer
-        c.execute(
-            """
-            SELECT id, resource_id FROM findings
-            WHERE source_lambda_layer_arn = ? AND source_lambda_layer_arn != ''
-        """,
-            (data.get("source_lambda_layer_arn", ""),),
-        )
-
-    similar_findings = c.fetchall()
+    # Find similar findings using reusable function
+    similar_findings = find_similar_findings_by_pattern(data["pattern_type"], data, c)
 
     # Apply decision to all
     for finding in similar_findings:

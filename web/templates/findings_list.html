@@ -338,6 +338,11 @@
                 onclick="window.location.href='/findings?section=triaged'">
             Triaged ({{ total_count if section == 'triaged' else '...' }})
         </button>
+        {% if section == 'untriaged' %}
+        <button class="toggle-btn" id="toggle-grouping-btn" onclick="toggleGrouping()">
+            {% if grouped %}Show Flat List{% else %}Group Similar Findings{% endif %}
+        </button>
+        {% endif %}
     </div>
 
     <!-- Filters -->
@@ -385,7 +390,11 @@
     <!-- Results Header -->
     <div class="results-header">
         <span>
+            {% if grouped %}
+            Showing {{ total_count }} findings in {{ groups|length if groups else 0 }} groups
+            {% else %}
             Showing {{ ((page - 1) * page_size) + 1 }} - {{ min(page * page_size, total_count) }} of {{ total_count }} findings
+            {% endif %}
         </span>
         <span>
             {% if section == 'untriaged' %}
@@ -394,10 +403,147 @@
             Sorted by Triage Date (most recent first)
             {% endif %}
         </span>
+        {% if grouped %}
+        <span>
+            <button class="filter-btn secondary" onclick="expandAllGroups()">Expand All</button>
+            <button class="filter-btn secondary" onclick="collapseAllGroups()">Collapse All</button>
+        </span>
+        {% endif %}
     </div>
 
-    <!-- Findings Table -->
-    {% if findings %}
+    <!-- Grouped View -->
+    {% if grouped and groups %}
+    <table class="findings-table">
+        <thead>
+            <tr>
+                <th>Group</th>
+                <th>Count</th>
+                <th>Resource Types</th>
+                <th>Score Range</th>
+                <th>Severity</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for group in groups %}
+            <tr class="group-header" data-group-index="{{ loop.index0 }}" onclick="toggleGroup({{ loop.index0 }})">
+                <td style="cursor: pointer;">
+                    <span class="group-toggle-icon">▶</span>
+                    <strong>{{ group.title }}</strong>
+                </td>
+                <td><span class="severity-badge severity-LOW">{{ group.count }}</span></td>
+                <td>{{ group.resource_types|join(', ') }}</td>
+                <td>{{ "%.1f"|format(group.score_range.min) }} - {{ "%.1f"|format(group.score_range.max) }}</td>
+                <td>
+                    {% for sev, count in group.severity_counts.items() %}
+                    <span class="severity-badge severity-{{ sev }}">{{ sev }}: {{ count }}</span>
+                    {% endfor %}
+                </td>
+                <td>
+                    <button class="filter-btn" onclick="event.stopPropagation(); showGroupBulkTriageModal({{ loop.index0 }}, {{ group|tojson|safe }})">
+                        Bulk Triage
+                    </button>
+                </td>
+            </tr>
+            <tbody class="group-findings" id="group-findings-{{ loop.index0 }}" style="display: none;">
+                {% for finding in group.findings %}
+                <tr>
+                    <td style="padding-left: 40px;">
+                        {% if finding.cve_id %}
+                        <a href="https://nvd.nist.gov/vuln/detail/{{ finding.cve_id }}"
+                           target="_blank" rel="noopener noreferrer" class="cve-link">
+                            {{ finding.cve_id }}
+                        </a>
+                        {% else %}
+                        <span style="color: #858585;">No CVE</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ finding.package_name }} {{ finding.package_version }}</td>
+                    <td>{{ finding.resource_type }}</td>
+                    <td style="font-weight: bold; color: #cca700;">
+                        {{ "%.1f"|format(finding.inspector_score) }}
+                    </td>
+                    <td>
+                        <span class="severity-badge severity-{{ finding.severity }}">
+                            {{ finding.severity }}
+                        </span>
+                    </td>
+                    <td>
+                        <a href="/?finding_id={{ finding.id }}" target="_blank"
+                           rel="noopener noreferrer" class="action-link">
+                            Start Triage →
+                        </a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <!-- Ungrouped Findings -->
+    {% if ungrouped %}
+    <div style="margin-top: 30px;">
+        <h3 style="color: #4ec9b0; margin-bottom: 15px;">Ungrouped Findings ({{ ungrouped|length }})</h3>
+        <table class="findings-table">
+            <thead>
+                <tr>
+                    <th>CVE ID</th>
+                    <th>Vuln Type</th>
+                    <th>Severity</th>
+                    <th>Resource Type</th>
+                    <th>Package Name</th>
+                    <th>Version</th>
+                    <th>Inspector Score</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for finding in ungrouped %}
+                <tr>
+                    <td>
+                        {% if finding.cve_id %}
+                        <a href="https://nvd.nist.gov/vuln/detail/{{ finding.cve_id }}"
+                           target="_blank" rel="noopener noreferrer" class="cve-link">
+                            {{ finding.cve_id }}
+                        </a>
+                        {% else %}
+                        <span style="color: #858585;">No CVE</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ finding.vulnerability_type or '-' }}</td>
+                    <td>
+                        <span class="severity-badge severity-{{ finding.severity }}">
+                            {{ finding.severity }}
+                        </span>
+                    </td>
+                    <td>{{ finding.resource_type }}</td>
+                    <td>{{ finding.package_name }}</td>
+                    <td style="color: #858585;">{{ finding.package_version }}</td>
+                    <td style="font-weight: bold; color: #cca700;">
+                        {{ "%.1f"|format(finding.inspector_score) }}
+                    </td>
+                    <td>
+                        <a href="/?finding_id={{ finding.id }}" target="_blank"
+                           rel="noopener noreferrer" class="action-link">
+                            Start Triage →
+                        </a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+    {% elif grouped %}
+    <div class="no-results">
+        <p>No findings found with the current filters.</p>
+        <p><a href="/findings?section={{ section }}" style="color: #4ec9b0;">Clear filters</a> to see all results.</p>
+    </div>
+    {% endif %}
+
+    <!-- Standard Findings Table -->
+    {% if not grouped and findings %}
     <table class="findings-table">
         <thead>
             <tr>
@@ -474,15 +620,15 @@
             {% endfor %}
         </tbody>
     </table>
-    {% else %}
+    {% elif not grouped %}
     <div class="no-results">
         <p>No findings found with the current filters.</p>
         <p><a href="/findings?section={{ section }}" style="color: #4ec9b0;">Clear filters</a> to see all results.</p>
     </div>
     {% endif %}
 
-    <!-- Pagination -->
-    {% if total_pages > 1 %}
+    <!-- Pagination (only for non-grouped view) -->
+    {% if not grouped and total_pages > 1 %}
     <div class="pagination">
         <div class="pagination-info">
             Page {{ page }} of {{ total_pages }}
@@ -509,7 +655,171 @@
     </div>
     {% endif %}
 
+    <!-- Group Bulk Triage Modal -->
+    <div id="group-bulk-triage-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="group-bulk-triage-title">Bulk Triage Group</h2>
+                <button class="close-btn" onclick="closeGroupBulkTriageModal()">&times;</button>
+            </div>
+
+            <div style="background: #1e1e1e; padding: 15px; margin-bottom: 20px; border-left: 3px solid #4ec9b0;">
+                <div style="margin-bottom: 8px;"><strong id="group-summary-text"></strong></div>
+                <div style="color: #858585; font-size: 12px;">
+                    <div><strong>Count:</strong> <span id="group-count-text"></span></div>
+                    <div><strong>Resource Types:</strong> <span id="group-resources-text"></span></div>
+                    <div><strong>Score Range:</strong> <span id="group-scores-text"></span></div>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label>Decision</label>
+                <div class="radio-group">
+                    <button type="button" class="decision-btn group-decision-btn" data-group-decision="relevant" onclick="selectGroupDecision('relevant')">Relevant</button>
+                    <button type="button" class="decision-btn group-decision-btn" data-group-decision="irrelevant" onclick="selectGroupDecision('irrelevant')">Irrelevant</button>
+                    <button type="button" class="decision-btn group-decision-btn" data-group-decision="mitigated" onclick="selectGroupDecision('mitigated')">Mitigated</button>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label>Rationale</label>
+                <textarea id="group-rationale-input" placeholder="Enter rationale for this decision..."></textarea>
+            </div>
+
+            <div class="modal-actions">
+                <button class="modal-btn modal-btn-secondary" onclick="closeGroupBulkTriageModal()">Cancel</button>
+                <button id="group-bulk-apply-btn" class="modal-btn modal-btn-primary" onclick="applyGroupBulkTriage()" disabled>Apply to All</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bulk Ticket Modal (from triage.html) -->
+    <link rel="stylesheet" href="/static/css/tooltips.css">
+
+    <div id="bulk-ticket-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="bulk-ticket-modal-title">Create Tickets</h2>
+                <button class="close-btn" onclick="closeBulkTicketModal()">&times;</button>
+            </div>
+
+            <div class="form-group">
+                <label>Mode</label>
+                <div class="radio-group">
+                    <label class="radio-label">
+                        <input type="radio" name="bulk-mode" value="individual" checked>
+                        <span>Individual tickets</span>
+                    </label>
+                    <label class="radio-label">
+                        <input type="radio" name="bulk-mode" value="single_bulk">
+                        <span>Single bulk ticket</span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="bulk-remediation-steps">Remediation Steps</label>
+                <button id="bulk-suggest-btn" class="filter-btn" onclick="generateBulkRemediationSuggestion()" style="margin-bottom: 10px;">
+                    ✨ Generate Suggestion
+                </button>
+                <textarea id="bulk-remediation-steps" placeholder="Enter remediation steps (required)..." oninput="updateBulkTicketPreview()"></textarea>
+            </div>
+
+            <div class="ticket-preview-section">
+                <button type="button" class="preview-toggle-btn" onclick="toggleBulkTicketPreview()">
+                    <span id="bulk-preview-toggle-icon">▶</span> Show Ticket Preview
+                </button>
+                <div id="bulk-ticket-preview" class="ticket-preview" style="display: none;">
+                    <div class="preview-field">
+                        <div class="preview-label">Mode</div>
+                        <div class="preview-value" id="bulk-preview-mode">Loading...</div>
+                    </div>
+                    <div class="preview-field">
+                        <div class="preview-label">Findings Count</div>
+                        <div class="preview-value" id="bulk-preview-count">Loading...</div>
+                    </div>
+                    <div class="preview-field">
+                        <div class="preview-label">Summary (Example)</div>
+                        <div class="preview-value" id="bulk-preview-summary">Loading...</div>
+                    </div>
+                    <div class="preview-field">
+                        <div class="preview-label">Common Details</div>
+                        <div class="preview-value preview-description" id="bulk-preview-common">Loading...</div>
+                    </div>
+                    <div class="preview-field">
+                        <div class="preview-label">Description Template</div>
+                        <div class="preview-value preview-description" id="bulk-preview-description">Loading...</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-actions">
+                <button class="modal-btn modal-btn-secondary" onclick="closeBulkTicketModal()">Cancel</button>
+                <button class="modal-btn modal-btn-primary" onclick="createBulkTickets()">Create Tickets</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bulk Link Ticket Modal (from triage.html) -->
+    <div id="bulk-link-ticket-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="bulk-link-ticket-modal-title">Link Findings to Existing Ticket</h2>
+                <button class="close-btn" onclick="closeBulkLinkTicketModal()">&times;</button>
+            </div>
+
+            <div class="form-group">
+                <label for="bulk-existing-ticket-id">Ticket ID</label>
+                <div style="display: flex; gap: 10px; align-items: flex-end;">
+                    <input type="text" id="bulk-existing-ticket-id" class="filter-input" placeholder="e.g., PROJ-123" style="flex: 1;">
+                    <button class="filter-btn" onclick="validateBulkExistingTicket()">Validate</button>
+                </div>
+                <div id="bulk-ticket-validation-status" style="display: none; margin-top: 10px;"></div>
+            </div>
+
+            <div id="bulk-existing-ticket-preview-section" style="display: none; margin-bottom: 20px;">
+                <div style="background: #1e1e1e; padding: 15px; border-left: 3px solid #4ec9b0;">
+                    <div style="margin-bottom: 8px;">
+                        <strong id="bulk-existing-ticket-summary"></strong>
+                        <span id="bulk-existing-ticket-status-badge" class="decision-badge" style="margin-left: 10px;"></span>
+                    </div>
+                    <div style="color: #858585; font-size: 12px;">
+                        <a id="bulk-existing-ticket-link" href="#" target="_blank" class="cve-link">View in Jira →</a>
+                    </div>
+                </div>
+            </div>
+
+            <div style="background: #1e1e1e; padding: 15px; margin-bottom: 20px; border-left: 3px solid #cca700;">
+                <div class="preview-label">Findings to Link</div>
+                <div id="bulk-link-findings-preview" style="color: #d4d4d4; margin-top: 8px;"></div>
+            </div>
+
+            <div class="modal-actions">
+                <button class="modal-btn modal-btn-secondary" onclick="closeBulkLinkTicketModal()">Cancel</button>
+                <button id="bulk-link-ticket-btn" class="modal-btn modal-btn-primary" onclick="bulkLinkToExistingTicket()" disabled>Link Findings</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Log Panel (from triage.html) -->
+    <div id="log-panel" class="log-panel">
+        <div class="log-panel-header">
+            <h3>Activity Log</h3>
+            <div class="log-panel-controls">
+                <button class="log-control-btn" onclick="clearLogs()" title="Clear logs">🗑</button>
+                <button class="log-control-btn" onclick="toggleLogPanel()" title="Close panel">✕</button>
+            </div>
+        </div>
+        <div id="log-panel-body" class="log-panel-body">
+            <div class="log-entry log-level-info">
+                <div class="log-timestamp">Ready</div>
+                <div class="log-message">Ticket system ready</div>
+            </div>
+        </div>
+    </div>
+
     <script>
+        // Standard pagination functions
         function navigateToPage(pageNum) {
             const url = new URL(window.location.href);
             url.searchParams.set('page', pageNum);
@@ -518,13 +828,76 @@
 
         function jumpToPage() {
             const pageNum = document.getElementById('page-jump').value;
-            const maxPage = {{ total_pages }};
+            const maxPage = {{ total_pages if not grouped else 1 }};
             if (pageNum >= 1 && pageNum <= maxPage) {
                 navigateToPage(pageNum);
             } else {
                 alert('Please enter a valid page number between 1 and ' + maxPage);
             }
         }
+
+        // Add decision button styles
+        const style = document.createElement('style');
+        style.textContent = `
+            .decision-btn {
+                padding: 12px 24px;
+                margin: 0 5px;
+                background: #252526;
+                color: #858585;
+                border: 2px solid #3e3e42;
+                cursor: pointer;
+                font-family: inherit;
+                font-size: 14px;
+                transition: all 0.2s;
+                font-weight: bold;
+            }
+            .decision-btn:hover {
+                background: #2d2d30;
+                border-color: #4ec9b0;
+            }
+            .decision-btn.selected {
+                background: #1e4d2b;
+                color: #4ec9b0;
+                border-color: #4ec9b0;
+            }
+            .group-header {
+                cursor: pointer;
+                background: #2d2d30 !important;
+            }
+            .group-header:hover {
+                background: #3e3e42 !important;
+            }
+            .group-header.expanded {
+                background: #1e4d2b !important;
+            }
+            .group-toggle-icon {
+                display: inline-block;
+                margin-right: 10px;
+                font-size: 12px;
+                color: #4ec9b0;
+            }
+        `;
+        document.head.appendChild(style);
+    </script>
+
+    <!-- Include JavaScript files -->
+    <script src="/static/js/bulk_triage_shared.js"></script>
+    <script src="/static/js/findings_list.js"></script>
+
+    <script>
+        // Initialize SSE for Jira events
+        const evtSource = new EventSource('/jira_events');
+        evtSource.onmessage = function(event) {
+            try {
+                const data = JSON.parse(event.data);
+                console.log('[Jira Event]', data.message);
+            } catch (e) {
+                console.log('[Jira Event]', event.data);
+            }
+        };
+        evtSource.onerror = function(err) {
+            console.error('SSE Error:', err);
+        };
     </script>
 </body>
 </html>
