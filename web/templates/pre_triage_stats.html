@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Pre-Triage Statistics - Castalia</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/common.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/pre_triage_stats.css') }}">
+</head>
+<body>
+    <div class="header">
+        <h1>📊 Pre-Triage Performance</h1>
+        <a href="/" class="back-link">← Back to Triage</a>
+    </div>
+
+    {% if overall and overall['total'] > 0 %}
+
+    <!-- Overall Accuracy -->
+    <div class="stats-section">
+        <h2>Overall Accuracy</h2>
+        <div class="stat-grid">
+            <div class="stat-box">
+                <span class="stat-value {% if (overall['correct'] / overall['total'] * 100) >= 80 %}accuracy-high{% elif (overall['correct'] / overall['total'] * 100) >= 60 %}accuracy-medium{% else %}accuracy-low{% endif %}">
+                    {{ (overall['correct'] / overall['total'] * 100)|round(1) }}%
+                </span>
+                <span class="stat-label">Accuracy</span>
+            </div>
+            <div class="stat-box">
+                <span class="stat-value">{{ overall['total'] }}</span>
+                <span class="stat-label">Suggestions Evaluated</span>
+            </div>
+            <div class="stat-box">
+                <span class="stat-value">{{ overall['correct'] }}</span>
+                <span class="stat-label">Correct Predictions</span>
+            </div>
+            <div class="stat-box">
+                <span class="stat-value">{{ (overall['avg_confidence'] * 100)|round(0) }}%</span>
+                <span class="stat-label">Avg Confidence</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Accuracy by Decision Type -->
+    <div class="stats-section">
+        <h2>Accuracy by Decision Type</h2>
+        {% if by_decision %}
+        <table>
+            <tr>
+                <th>Decision</th>
+                <th>Total</th>
+                <th>Correct</th>
+                <th>Accuracy</th>
+                <th>Avg Confidence</th>
+            </tr>
+            {% for row in by_decision %}
+            <tr>
+                <td style="text-transform: uppercase; font-weight: bold;">{{ row['suggested_decision'] }}</td>
+                <td>{{ row['total'] }}</td>
+                <td>{{ row['correct'] }}</td>
+                <td class="{% if (row['correct'] / row['total'] * 100) >= 80 %}accuracy-high{% elif (row['correct'] / row['total'] * 100) >= 60 %}accuracy-medium{% else %}accuracy-low{% endif %}">
+                    {{ (row['correct'] / row['total'] * 100)|round(1) }}%
+                </td>
+                <td>{{ (row['avg_confidence'] * 100)|round(0) }}%</td>
+            </tr>
+            {% endfor %}
+        </table>
+        {% else %}
+        <div class="no-data">No decision data yet</div>
+        {% endif %}
+    </div>
+
+    <!-- Confidence Calibration -->
+    <div class="stats-section">
+        <h2>Confidence Calibration</h2>
+        <p style="color: #858585; margin-bottom: 15px;">How well does predicted confidence match actual accuracy?</p>
+        {% if by_confidence %}
+        <table>
+            <tr>
+                <th>Confidence Range</th>
+                <th>Count</th>
+                <th>Actual Accuracy</th>
+                <th>Calibration Quality</th>
+            </tr>
+            {% for row in by_confidence %}
+            {% set actual_accuracy = (row['correct'] / row['total'] * 100)|round(1) %}
+            <tr>
+                <td style="font-weight: bold;">{{ row['bucket'] }}</td>
+                <td>{{ row['total'] }}</td>
+                <td class="{% if actual_accuracy >= 80 %}accuracy-high{% elif actual_accuracy >= 60 %}accuracy-medium{% else %}accuracy-low{% endif %}">
+                    {{ actual_accuracy }}%
+                </td>
+                <td>
+                    {% if row['bucket'] == '90-100%' %}
+                        {% if actual_accuracy >= 85 %}
+                            <span class="calibration-good">✓ Well calibrated</span>
+                        {% else %}
+                            <span class="calibration-bad">⚠ Over-confident</span>
+                        {% endif %}
+                    {% elif row['bucket'] == '80-90%' %}
+                        {% if actual_accuracy >= 75 and actual_accuracy <= 90 %}
+                            <span class="calibration-good">✓ Well calibrated</span>
+                        {% else %}
+                            <span class="calibration-bad">⚠ Miscalibrated</span>
+                        {% endif %}
+                    {% else %}
+                        <span style="color: #858585;">—</span>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </table>
+        {% else %}
+        <div class="no-data">No confidence data yet</div>
+        {% endif %}
+    </div>
+
+    <!-- Cost Statistics -->
+    {% if cost_stats and cost_stats['total_suggestions'] > 0 %}
+    <div class="stats-section">
+        <h2>Cost Efficiency</h2>
+        <div class="stat-grid">
+            <div class="stat-box">
+                <span class="stat-value">${{ cost_stats['total_cost']|round(2) }}</span>
+                <span class="stat-label">Total Bedrock Cost</span>
+            </div>
+            <div class="stat-box">
+                <span class="stat-value">{{ cost_stats['unique_groups'] }}</span>
+                <span class="stat-label">Bedrock API Calls</span>
+            </div>
+            <div class="stat-box">
+                <span class="stat-value">{{ cost_stats['total_suggestions'] }}</span>
+                <span class="stat-label">Total Suggestions</span>
+            </div>
+            <div class="stat-box">
+                <span class="stat-value">{{ cost_stats['avg_group_size']|round(1) }}x</span>
+                <span class="stat-label">Avg Amplification</span>
+            </div>
+        </div>
+
+        <div class="savings-box">
+            <h3>💰 Cost Savings from Grouping</h3>
+            <p>Saved <strong>${{ savings|round(2) }}</strong> ({{ savings_pct|round(1) }}% reduction)</p>
+            <p style="font-size: 13px; color: #d4d4d4; margin-top: 10px;">
+                <strong>Without grouping:</strong> ${{ without_grouping_cost|round(2) }}<br>
+                <strong>With grouping:</strong> ${{ cost_stats['total_cost']|round(2) }}<br>
+                <strong>Cost per finding:</strong> ${{ (cost_stats['total_cost'] / cost_stats['total_suggestions'])|round(4) }}
+            </p>
+        </div>
+    </div>
+    {% endif %}
+
+    {% else %}
+
+    <!-- No Data Yet -->
+    <div class="stats-section">
+        <div class="no-data">
+            <h2 style="color: #4ec9b0;">No Pre-Triage Data Yet</h2>
+            <p>Pre-triage suggestions will appear here once:</p>
+            <ul style="list-style: none; padding: 0; margin-top: 20px;">
+                <li>✓ Pre-triage classification has been run</li>
+                <li>✓ Analysts have reviewed suggested findings</li>
+                <li>✓ Accuracy tracking data has been collected</li>
+            </ul>
+            <p style="margin-top: 30px; color: #858585;">
+                Run classification with: <code style="background: #1e1e1e; padding: 4px 8px; border-radius: 3px;">python src/pre_triage_classifier.py</code>
+            </p>
+        </div>
+    </div>
+
+    {% endif %}
+
+</body>
+</html>

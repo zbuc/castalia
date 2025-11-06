@@ -68,14 +68,14 @@ class BedrockRemediationSuggester:
         # 1. Same CVE (most relevant)
         if finding_data.get('cve_id'):
             c.execute('''
-                SELECT DISTINCT td.rationale as remediation_steps,
+                SELECT DISTINCT td.remediation_steps,
                        f.package_name, f.package_version, f.file_path, f.resource_type
                 FROM triage_decisions td
                 JOIN findings f ON td.finding_id = f.id
                 WHERE f.cve_id = ?
                   AND td.decision = 'relevant'
-                  AND td.rationale NOT LIKE '%[bulk applied]%'
-                  AND LENGTH(td.rationale) > 50
+                  AND td.remediation_steps IS NOT NULL
+                  AND LENGTH(td.remediation_steps) > 50
                 ORDER BY td.decided_at DESC
                 LIMIT 5
             ''', (finding_data['cve_id'],))
@@ -84,14 +84,14 @@ class BedrockRemediationSuggester:
         # 2. Same package (different CVE)
         if finding_data.get('package_name') and len(similar_remediations) < 10:
             c.execute('''
-                SELECT DISTINCT td.rationale as remediation_steps,
+                SELECT DISTINCT td.remediation_steps,
                        f.package_name, f.package_version, f.file_path, f.resource_type, f.cve_id
                 FROM triage_decisions td
                 JOIN findings f ON td.finding_id = f.id
                 WHERE f.package_name = ?
                   AND td.decision = 'relevant'
-                  AND td.rationale NOT LIKE '%[bulk applied]%'
-                  AND LENGTH(td.rationale) > 50
+                  AND td.remediation_steps IS NOT NULL
+                  AND LENGTH(td.remediation_steps) > 50
                 ORDER BY td.decided_at DESC
                 LIMIT 5
             ''', (finding_data['package_name'],))
@@ -105,14 +105,14 @@ class BedrockRemediationSuggester:
 
             if filename:
                 c.execute('''
-                    SELECT DISTINCT td.rationale as remediation_steps,
+                    SELECT DISTINCT td.remediation_steps,
                            f.package_name, f.package_version, f.file_path, f.resource_type, f.cve_id
                     FROM triage_decisions td
                     JOIN findings f ON td.finding_id = f.id
                     WHERE f.file_path LIKE ?
                       AND td.decision = 'relevant'
-                      AND td.rationale NOT LIKE '%[bulk applied]%'
-                      AND LENGTH(td.rationale) > 50
+                      AND td.remediation_steps IS NOT NULL
+                      AND LENGTH(td.remediation_steps) > 50
                     ORDER BY td.decided_at DESC
                     LIMIT 5
                 ''', (f'%{filename}%',))

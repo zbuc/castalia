@@ -1,0 +1,54 @@
+/* Pre-Triage Statistics Dashboard Specific Styles */
+
+/* Override header for stats page */
+.header {
+    margin-bottom: var(--spacing-3xl);
+    border-left-color: var(--accent-primary);
+}
+
+/* Stats value override for larger numbers */
+.stat-value {
+    font-size: var(--font-size-4xl);
+    display: block;
+    margin-bottom: var(--spacing-sm);
+}
+
+/* ===== Savings Box ===== */
+.savings-box {
+    background: #1e4d2b;
+    padding: var(--spacing-xl);
+    border-left: 3px solid var(--accent-primary);
+    margin-top: var(--spacing-xl);
+}
+
+.savings-box h3 {
+    margin: 0 0 var(--spacing-md) 0;
+    color: var(--accent-primary);
+}
+
+.savings-box p {
+    margin: 5px 0;
+    color: var(--text-primary);
+}
+
+.savings-box strong {
+    color: var(--accent-success);
+}
+
+/* ===== No Data State Specific to Stats ===== */
+.no-data h2 {
+    color: var(--accent-primary);
+}
+
+.no-data ul {
+    list-style: none;
+    padding: 0;
+    margin-top: var(--spacing-xl);
+}
+
+.no-data code {
+    background: var(--bg-primary);
+    padding: var(--spacing-xs) var(--spacing-sm);
+    border-radius: 3px;
+    font-family: var(--font-family);
+}

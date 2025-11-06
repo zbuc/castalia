@@ -15,96 +15,22 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from src.inspector_sync import InspectorSync
+from web.triage_ui import init_db
 
 
 def init_database_schema(db_path):
-    """Initialize the database schema (same as web/triage_ui.py init_db())."""
+    """Initialize the database schema using the canonical init_db from triage_ui.py."""
     import os
+
+    # Set DB_PATH environment variable if different from default
+    if db_path != "output/triage.db":
+        os.environ["DB_PATH"] = db_path
 
     # Ensure directory exists
     os.makedirs(os.path.dirname(db_path), exist_ok=True)
 
-    conn = sqlite3.connect(db_path)
-    c = conn.cursor()
-
-    # Store all findings
-    c.execute('''
-        CREATE TABLE IF NOT EXISTS findings (
-            id TEXT PRIMARY KEY,
-            package_name TEXT,
-            package_version TEXT,
-            cve_id TEXT,
-            severity TEXT,
-            resource_type TEXT,
-            resource_id TEXT,
-            vulnerability_type TEXT,
-            fixed_version TEXT,
-            inspector_score REAL,
-            file_path TEXT,
-            source_lambda_layer_arn TEXT,
-            lambda_layers TEXT,
-            rule_decision TEXT,
-            rule_confidence REAL,
-            rule_rationale TEXT,
-            status TEXT DEFAULT 'pending',
-            imported_at DATETIME DEFAULT CURRENT_TIMESTAMP
-        )
-    ''')
-
-    # Store analyst decisions
-    c.execute('''
-        CREATE TABLE IF NOT EXISTS triage_decisions (
-            finding_id TEXT PRIMARY KEY,
-            decision TEXT NOT NULL,
-            rationale TEXT NOT NULL,
-            confidence REAL,
-            analyst_name TEXT,
-            time_spent_seconds INTEGER,
-            decided_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-            FOREIGN KEY (finding_id) REFERENCES findings(id)
-        )
-    ''')
-
-    # Track common rationale patterns for templates
-    c.execute('''
-        CREATE TABLE IF NOT EXISTS rationale_templates (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            pattern TEXT UNIQUE,
-            template TEXT,
-            use_count INTEGER DEFAULT 0
-        )
-    ''')
-
-    # Track ticket integrations (which findings have tickets)
-    c.execute('''
-        CREATE TABLE IF NOT EXISTS ticket_integrations (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            finding_id TEXT NOT NULL,
-            plugin_name TEXT NOT NULL,
-            ticket_id TEXT NOT NULL,
-            ticket_url TEXT,
-            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-            created_by TEXT,
-            is_bulk_ticket BOOLEAN DEFAULT 0,
-            FOREIGN KEY (finding_id) REFERENCES findings(id)
-        )
-    ''')
-
-    # Log all ticket operations for debugging
-    c.execute('''
-        CREATE TABLE IF NOT EXISTS ticket_operations_log (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            operation_type TEXT NOT NULL,
-            plugin_name TEXT,
-            message TEXT NOT NULL,
-            level TEXT DEFAULT 'info',
-            timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
-            details TEXT
-        )
-    ''')
-
-    conn.commit()
-    conn.close()
+    # Use the canonical schema from triage_ui
+    init_db()
 
 
 def load_sample_data(

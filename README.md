@@ -6,8 +6,9 @@ Fast manual triage interface that builds training data for future AI automation.
 
 **Phase 1 (MVP)**: Smart manual triage tool
 1. **Rule-based pre-filtering** - Auto-classify obvious cases (60-70%)
-2. **Fast review interface** - Keyboard-driven triage for remaining cases
-3. **Training data capture** - Structured labels + rationales for ML
+2. **AI pre-triage suggestions** - AWS Bedrock suggests decisions based on historical patterns
+3. **Fast review interface** - Keyboard-driven triage with pre-filled suggestions
+4. **Training data capture** - Structured labels + rationales for ML
 
 **Phase 2 (After 500+ labels)**: Fine-tune DeBERTa classifier
 1. Train custom model on your triage decisions
@@ -28,9 +29,11 @@ Rule-Based Pre-Filter (auto-classify 60-70%)
     │ Needs Review   │ (30-40% of findings)
     └────────────────┘
         ↓
-Fast Triage UI (keyboard shortcuts, templates)
+AI Pre-Triage (AWS Bedrock suggests decisions)
         ↓
-SQLite Database (decisions + rationales)
+Fast Triage UI (pre-filled suggestions, keyboard shortcuts)
+        ↓
+SQLite Database (decisions + rationales + accuracy tracking)
         ↓
 Export Training Data (JSON for DeBERTa)
 ```
@@ -141,6 +144,7 @@ castalia/
 │   └── load_sample_data.py         # ⭐ Load sample findings into DB
 ├── src/
 │   ├── inspector_sync.py           # AWS Inspector integration
+│   ├── pre_triage_classifier.py    # AI-assisted pre-triage with AWS Bedrock ⭐
 │   ├── rule_recommender.py         # Pattern detection & rule generation
 │   ├── parser.py                   # Parse Inspector exports
 │   ├── rules.py                    # Rule-based pre-filters
@@ -153,6 +157,7 @@ castalia/
 │   ├── triage_ui.py                # Fast triage interface
 │   └── templates/
 │       ├── triage.html             # Main triage UI
+│       ├── pre_triage_stats.html   # Pre-triage performance dashboard ⭐
 │       └── rule_recommendations.html # Rule approval UI
 ├── output/
 │   ├── triage.db                   # SQLite database
@@ -207,6 +212,14 @@ castalia/
 - **AWS Bedrock** (optional): Fallback for edge cases
 
 ## Key Features
+
+### AI Pre-Triage (NEW)
+- 🤖 **AWS Bedrock integration** - Claude 3.5 Sonnet suggests decisions based on historical patterns
+- 💡 **Pre-filled suggestions** - Decision and rationale auto-populated for speed
+- 🎯 **Context-aware** - Uses VPC, IAM, tags, CVSS adjustments for accuracy
+- 💰 **Cost-optimized** - Groups similar findings (80-90% cost reduction)
+- 📊 **Accuracy tracking** - Monitors suggestion vs actual decisions
+- 🔒 **Human-in-the-loop** - All suggestions require analyst review
 
 ### Triage UI
 - ⌨️  **Keyboard shortcuts** - Press 1/2/3 for decisions, Enter to submit
@@ -266,6 +279,8 @@ castalia/
 ### Features & Design
 - **[Bulk Apply Design](BULK_APPLY_DESIGN.md)** - Resource-type-aware bulk triage operations with safety features
 - **[Rule Recommendations Design](RULE_RECOMMENDATIONS_DESIGN.md)** - ML-driven pattern detection and rule automation
+- **[Pre-Triage Quick Start](PRE_TRIAGE_QUICKSTART.md)** - ⭐ Get AI suggestions in 5 minutes
+- **[Pre-Triage Classification Design](PRE_TRIAGE_DESIGN.md)** - AI-assisted triage with AWS Bedrock and historical patterns
 
 ## Why This Approach?
 
@@ -278,6 +293,38 @@ castalia/
 5. Costs $0 for Phase 1 (no API fees)
 
 See [MODEL_SELECTION.md](MODEL_SELECTION.md) for detailed analysis.
+
+## How Pre-Triage Works
+
+The system uses AI to suggest triage decisions based on historical patterns:
+
+```
+Day 1: Sync findings from AWS Inspector
+  → python src/inspector_sync.py --pull
+
+Day 1: Run pre-triage classification
+  → python src/pre_triage_classifier.py --days 7
+  → Groups similar findings (package + resource type)
+  → Uses AWS Bedrock Claude to analyze with historical context
+  → Generates suggestions for all findings in group
+
+Day 1: Analyst reviews in UI
+  → 💡 AI Suggestion: IRRELEVANT (85% confidence)
+  → Decision and rationale pre-filled
+  → Analyst confirms or modifies
+  → 3-5x faster than writing from scratch
+
+Ongoing: System learns
+  → Tracks accuracy (suggested vs actual)
+  → Dashboard shows calibration metrics
+  → Improves over time with more decisions
+```
+
+**Cost Optimization**: Groups similar findings (e.g., 50 findings → 10 API calls = 80% cost savings)
+
+**Safety**: All suggestions require human review. No auto-apply.
+
+See **[Pre-Triage Classification Design](PRE_TRIAGE_DESIGN.md)** for detailed algorithm and architecture.
 
 ## How Rule Recommendations Work
 

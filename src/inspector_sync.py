@@ -79,13 +79,13 @@ class InspectorSync:
 
     def _normalize_finding(self, raw_finding: Dict) -> Dict:
         """
-        Normalize Inspector finding to our internal format.
+        Normalize Inspector finding to our internal format with rich context.
 
         Args:
             raw_finding: Raw finding from Inspector API
 
         Returns:
-            Normalized finding dict
+            Normalized finding dict with enriched context fields
         """
         # Extract package vulnerability details
         package_vuln = raw_finding.get('packageVulnerabilityDetails', {})
@@ -98,6 +98,9 @@ class InspectorSync:
             lambda_details = resources[0].get('details', {}).get('awsLambdaFunction', {})
             lambda_layers = lambda_details.get('layers', [])
 
+        # Extract resource details (first resource)
+        resource = resources[0] if resources else {}
+
         return {
             'id': raw_finding['findingArn'],
             'aws_account_id': raw_finding.get('awsAccountId'),
@@ -105,19 +108,150 @@ class InspectorSync:
             'package_version': vulnerable_pkg.get('version', 'Unknown'),
             'cve_id': package_vuln.get('vulnerabilityId', ''),
             'severity': raw_finding.get('severity', 'UNKNOWN'),
-            'resource_type': raw_finding['resources'][0]['type'] if raw_finding.get('resources') else 'Unknown',
-            'resource_id': raw_finding['resources'][0]['id'] if raw_finding.get('resources') else '',
+            'resource_type': resource.get('type', 'Unknown'),
+            'resource_id': resource.get('id', ''),
             'vulnerability_type': raw_finding.get('type', 'PACKAGE_VULNERABILITY'),
             'fixed_version': vulnerable_pkg.get('fixedInVersion', ''),
             'file_path': vulnerable_pkg.get('filePath', ''),
             'source_lambda_layer_arn': vulnerable_pkg.get('sourceLambdaLayerArn', ''),
-            'lambda_layers': json.dumps(lambda_layers),  # Store as JSON array
+            'lambda_layers': json.dumps(lambda_layers),
             'inspector_score': raw_finding.get('inspectorScore', 0.0),
             'status': raw_finding.get('status', 'ACTIVE'),
             'first_observed': raw_finding.get('firstObservedAt'),
             'last_observed': raw_finding.get('lastObservedAt'),
-            'raw_finding': json.dumps(raw_finding)  # Store full finding for reference
+
+            # Rich context fields for pre-triage
+            'description': raw_finding.get('description', ''),
+            'cvss_adjustments': self._extract_cvss_adjustments(raw_finding),
+            'package_remediation': vulnerable_pkg.get('remediation', ''),
+            'resource_tags': json.dumps(resource.get('tags', {})),
+            'vpc_id': self._extract_vpc_id(resource),
+            'subnet_id': self._extract_subnet_id(resource),
+            'has_public_ip': self._has_public_ip(resource),
+            'iam_role': self._extract_iam_role(resource),
+            'platform': self._extract_platform(resource),
+            'image_id': self._extract_image_id(resource),
+            'compliance_environment': resource.get('tags', {}).get('ComplianceEnvironment', ''),
+            'service_identifier': resource.get('tags', {}).get('ServiceIdentifier', ''),
+
+            'raw_finding': json.dumps(raw_finding)
         }
+
+    def _extract_cvss_adjustments(self, raw_finding: Dict) -> str:
+        """Extract CVSS adjustments as JSON string."""
+        adjustments = (raw_finding.get('inspectorScoreDetails', {})
+                                  .get('adjustedCvss', {})
+                                  .get('adjustments', []))
+        return json.dumps(adjustments)
+
+    def _extract_vpc_id(self, resource: Dict) -> str:
+        """Extract VPC ID from resource details."""
+        details = resource.get('details', {})
+        # Check different resource types
+        for resource_type in ['awsEc2Instance', 'awsEcsTask', 'awsLambdaFunction']:
+            resource_details = details.get(resource_type, {})
+            if 'vpcId' in resource_details:
+                return resource_details['vpcId']
+        return ''
+
+    def _extract_subnet_id(self, resource: Dict) -> str:
+        """Extract Subnet ID from resource details."""
+        details = resource.get('details', {})
+        for resource_type in ['awsEc2Instance', 'awsEcsTask', 'awsLambdaFunction']:
+            resource_details = details.get(resource_type, {})
+            if 'subnetId' in resource_details:
+                return resource_details['subnetId']
+        return ''
+
+    def _has_public_ip(self, resource: Dict) -> bool:
+        """Check if resource has public IP addresses."""
+        details = resource.get('details', {})
+
+        # Check EC2 instance
+        ec2 = details.get('awsEc2Instance', {})
+        ipv4_addresses = ec2.get('ipV4Addresses', [])
+
+        for ip in ipv4_addresses:
+            # Check if IP is not in private ranges
+            if not (ip.startswith('10.') or
+                    ip.startswith('172.16.') or
+                    ip.startswith('172.17.') or
+                    ip.startswith('172.18.') or
+                    ip.startswith('172.19.') or
+                    ip.startswith('172.20.') or
+                    ip.startswith('172.21.') or
+                    ip.startswith('172.22.') or
+                    ip.startswith('172.23.') or
+                    ip.startswith('172.24.') or
+                    ip.startswith('172.25.') or
+                    ip.startswith('172.26.') or
+                    ip.startswith('172.27.') or
+                    ip.startswith('172.28.') or
+                    ip.startswith('172.29.') or
+                    ip.startswith('172.30.') or
+                    ip.startswith('172.31.') or
+                    ip.startswith('192.168.')):
+                return True
+
+        return False
+
+    def _extract_iam_role(self, resource: Dict) -> str:
+        """Extract IAM role/instance profile from resource."""
+        details = resource.get('details', {})
+
+        # EC2 instance profile
+        ec2 = details.get('awsEc2Instance', {})
+        if 'iamInstanceProfileArn' in ec2:
+            return ec2['iamInstanceProfileArn']
+
+        # ECS task role
+        ecs = details.get('awsEcsTask', {})
+        if 'taskRoleArn' in ecs:
+            return ecs['taskRoleArn']
+
+        # Lambda execution role
+        lambda_fn = details.get('awsLambdaFunction', {})
+        if 'executionRoleArn' in lambda_fn:
+            return lambda_fn['executionRoleArn']
+
+        return ''
+
+    def _extract_platform(self, resource: Dict) -> str:
+        """Extract platform/OS information."""
+        details = resource.get('details', {})
+
+        # EC2 platform
+        ec2 = details.get('awsEc2Instance', {})
+        if 'platform' in ec2:
+            return ec2['platform']
+
+        # Lambda runtime
+        lambda_fn = details.get('awsLambdaFunction', {})
+        if 'runtime' in lambda_fn:
+            return lambda_fn['runtime']
+
+        # ECR image OS
+        ecr = details.get('awsEcrContainerImage', {})
+        if 'platform' in ecr:
+            return ecr['platform']
+
+        return ''
+
+    def _extract_image_id(self, resource: Dict) -> str:
+        """Extract AMI ID or container image ID."""
+        details = resource.get('details', {})
+
+        # EC2 AMI
+        ec2 = details.get('awsEc2Instance', {})
+        if 'imageId' in ec2:
+            return ec2['imageId']
+
+        # ECR image
+        ecr = details.get('awsEcrContainerImage', {})
+        if 'imageHash' in ecr:
+            return ecr['imageHash']
+
+        return ''
 
     def import_to_database(self, findings: List[Dict]):
         """
@@ -153,13 +287,16 @@ class InspectorSync:
                 ))
                 updated += 1
             else:
-                # Insert new finding
+                # Insert new finding with all fields including rich context
                 c.execute('''
                     INSERT INTO findings (
                         id, package_name, package_version, cve_id, severity,
                         resource_type, resource_id, vulnerability_type,
-                        fixed_version, file_path, source_lambda_layer_arn, lambda_layers, inspector_score
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        fixed_version, file_path, source_lambda_layer_arn, lambda_layers, inspector_score,
+                        description, cvss_adjustments, package_remediation, resource_tags,
+                        vpc_id, subnet_id, has_public_ip, iam_role, platform, image_id,
+                        compliance_environment, service_identifier, raw_finding
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ''', (
                     finding['id'],
                     finding['package_name'],
@@ -173,7 +310,20 @@ class InspectorSync:
                     finding['file_path'],
                     finding['source_lambda_layer_arn'],
                     finding['lambda_layers'],
-                    finding['inspector_score']
+                    finding['inspector_score'],
+                    finding.get('description', ''),
+                    finding.get('cvss_adjustments', '[]'),
+                    finding.get('package_remediation', ''),
+                    finding.get('resource_tags', '{}'),
+                    finding.get('vpc_id', ''),
+                    finding.get('subnet_id', ''),
+                    finding.get('has_public_ip', False),
+                    finding.get('iam_role', ''),
+                    finding.get('platform', ''),
+                    finding.get('image_id', ''),
+                    finding.get('compliance_environment', ''),
+                    finding.get('service_identifier', ''),
+                    finding.get('raw_finding', '{}')
                 ))
                 imported += 1
 

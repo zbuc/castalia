@@ -119,6 +119,22 @@ just export-training
 just recommend-rules
 ```
 
+### AI Pre-Triage (NEW)
+
+```bash
+# Run pre-triage classification on recent findings
+python src/pre_triage_classifier.py --days 7 --min-confidence 0.70
+
+# View statistics dashboard
+open http://localhost:5000/pre_triage_stats
+
+# Run with custom settings
+python src/pre_triage_classifier.py --days 30 --min-confidence 0.85
+
+# Dry run (no database changes)
+python src/pre_triage_classifier.py --days 7 --dry-run
+```
+
 ### Code Quality
 
 ```bash
@@ -285,6 +301,40 @@ open http://localhost:5000/rule_recommendations
 # 7. Reload findings to test auto-classification
 ```
 
+### Testing Pre-Triage (AI Suggestions)
+
+Example: Testing AI-assisted triage workflow
+
+```bash
+# 1. Enable pre-triage (edit .env)
+ENABLE_PRE_TRIAGE=true
+AWS_BEDROCK_REGION=us-east-1
+BEDROCK_MODEL_ID=anthropic.claude-3-5-sonnet-20241022-v2:0
+
+# 2. Load sample data and triage some findings
+just up
+just load-sample-data
+# Triage 10-15 findings with consistent patterns
+
+# 3. Run pre-triage classification
+python src/pre_triage_classifier.py --days 7 --min-confidence 0.70
+
+# 4. View suggestions in triage UI
+open http://localhost:5000
+# Should see 💡 AI suggestions with pre-filled decisions
+
+# 5. Check accuracy dashboard
+open http://localhost:5000/pre_triage_stats
+
+# 6. Triage more findings to see accuracy tracking
+# Accept/modify suggestions, submit decisions
+
+# 7. Re-run classification to see improvement
+python src/pre_triage_classifier.py --days 7
+```
+
+**Note**: Pre-triage requires AWS credentials with Bedrock access. For local dev without AWS, pre-triage suggestions will not be generated (manual triage still works).
+
 ## Hot Reload
 
 ### What Auto-Reloads?
@@ -328,6 +378,14 @@ USE_SAMPLE_DATA=true
 # AWS_REGION=us-east-1
 # AWS_ACCESS_KEY_ID=...
 # AWS_SECRET_ACCESS_KEY=...
+
+# Pre-Triage AI Suggestions (requires AWS Bedrock access)
+ENABLE_PRE_TRIAGE=false  # Set true to enable
+PRE_TRIAGE_MIN_CONFIDENCE=0.70
+PRE_TRIAGE_BATCH_DAYS=7
+PRE_TRIAGE_MAX_HISTORICAL=10
+AWS_BEDROCK_REGION=us-east-1
+BEDROCK_MODEL_ID=anthropic.claude-3-5-sonnet-20241022-v2:0
 ```
 
 ### Production Parity

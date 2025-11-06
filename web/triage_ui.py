@@ -95,7 +95,22 @@ def init_db():
             rule_confidence REAL,
             rule_rationale TEXT,
             status TEXT DEFAULT 'pending',
-            imported_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            imported_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+
+            -- Rich context fields for pre-triage
+            description TEXT,
+            cvss_adjustments TEXT,
+            package_remediation TEXT,
+            resource_tags TEXT,
+            vpc_id TEXT,
+            subnet_id TEXT,
+            has_public_ip BOOLEAN,
+            iam_role TEXT,
+            platform TEXT,
+            image_id TEXT,
+            compliance_environment TEXT,
+            service_identifier TEXT,
+            raw_finding TEXT
         )
     """)
 
@@ -105,6 +120,7 @@ def init_db():
             finding_id TEXT PRIMARY KEY,
             decision TEXT NOT NULL,
             rationale TEXT NOT NULL,
+            remediation_steps TEXT,
             confidence REAL,
             analyst_name TEXT,
             time_spent_seconds INTEGER,
@@ -150,6 +166,46 @@ def init_db():
             details TEXT
         )
     """)
+
+    # Pre-triage suggestions (AI-generated recommendations)
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS pre_triage_suggestions (
+            finding_id TEXT PRIMARY KEY,
+            suggested_decision TEXT NOT NULL,
+            suggested_rationale TEXT NOT NULL,
+            confidence REAL NOT NULL,
+            group_key TEXT NOT NULL,
+            representative_finding_id TEXT,
+            similar_findings_count INTEGER,
+            historical_examples_count INTEGER,
+            bedrock_cost REAL,
+            bedrock_input_tokens INTEGER,
+            bedrock_output_tokens INTEGER,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (finding_id) REFERENCES findings(id)
+        )
+    """)
+
+    c.execute("CREATE INDEX IF NOT EXISTS idx_group_key ON pre_triage_suggestions(group_key)")
+
+    # Track accuracy of pre-triage suggestions
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS suggestion_accuracy (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            finding_id TEXT NOT NULL,
+            suggested_decision TEXT NOT NULL,
+            actual_decision TEXT NOT NULL,
+            confidence REAL NOT NULL,
+            was_correct BOOLEAN NOT NULL,
+            group_key TEXT NOT NULL,
+            analyst_name TEXT,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (finding_id) REFERENCES findings(id)
+        )
+    """)
+
+    c.execute("CREATE INDEX IF NOT EXISTS idx_was_correct ON suggestion_accuracy(was_correct)")
+    c.execute("CREATE INDEX IF NOT EXISTS idx_confidence ON suggestion_accuracy(confidence)")
 
     conn.commit()
     conn.close()
@@ -387,6 +443,22 @@ def index():
     """)
     templates = c.fetchall()
 
+    # Check for pre-triage suggestion
+    suggestion = None
+    if current_finding:
+        c.execute("""
+            SELECT
+                suggested_decision,
+                suggested_rationale,
+                confidence,
+                group_key,
+                similar_findings_count,
+                historical_examples_count
+            FROM pre_triage_suggestions
+            WHERE finding_id = ?
+        """, (current_finding['id'],))
+        suggestion = c.fetchone()
+
     conn.close()
 
     stats = {
@@ -398,12 +470,22 @@ def index():
         "percent_complete": round(done / total * 100, 1) if total > 0 else 0,
     }
 
+    # Check if Jira is configured
+    jira_configured = False
+    try:
+        jira_plugin = plugin_manager.get_plugin("jira")
+        jira_configured = jira_plugin is not None
+    except Exception:
+        pass
+
     return render_template(
         "triage.html",
-        finding=current_finding,
+        finding=dict(current_finding) if current_finding else None,
         stats=stats,
         recent=recent_decisions,
         templates=templates,
+        suggestion=dict(suggestion) if suggestion else None,
+        jira_configured=jira_configured,
     )
 
 
@@ -477,9 +559,11 @@ def findings_list():
         findings_query = f"""
             SELECT f.id, f.cve_id, f.vulnerability_type, f.severity, f.resource_type,
                    f.package_name, f.package_version, f.inspector_score, f.resource_id,
-                   td.decision, td.analyst_name, td.decided_at
+                   td.decision, td.analyst_name, td.decided_at,
+                   ti.ticket_url, ti.ticket_id
             FROM findings f
             {join_clause}
+            LEFT JOIN ticket_integrations ti ON f.id = ti.finding_id
             {where_sql}
             ORDER BY td.decided_at DESC
             LIMIT ? OFFSET ?
@@ -529,13 +613,14 @@ def submit_decision():
     c.execute(
         """
         INSERT OR REPLACE INTO triage_decisions
-        (finding_id, decision, rationale, confidence, analyst_name, time_spent_seconds)
-        VALUES (?, ?, ?, ?, ?, ?)
+        (finding_id, decision, rationale, remediation_steps, confidence, analyst_name, time_spent_seconds)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
     """,
         (
             data["finding_id"],
             data["decision"],
             data["rationale"],
+            data.get("remediation_steps", ""),
             data.get("confidence", 1.0),
             get_current_user(),  # Get from OAuth session or 'analyst' if not authenticated
             data.get("time_spent", 0),
@@ -561,6 +646,44 @@ def submit_decision():
             ON CONFLICT(pattern) DO UPDATE SET use_count = use_count + 1
         """,
             (data.get("template_name", "Custom"), data["rationale"]),
+        )
+
+    # Track accuracy of pre-triage suggestion (if one existed)
+    c.execute(
+        """
+        SELECT suggested_decision, confidence, group_key
+        FROM pre_triage_suggestions
+        WHERE finding_id = ?
+    """,
+        (data["finding_id"],),
+    )
+    suggestion = c.fetchone()
+
+    if suggestion:
+        suggested_decision, confidence, group_key = suggestion
+        was_correct = (suggested_decision == data["decision"])
+
+        c.execute(
+            """
+            INSERT INTO suggestion_accuracy
+            (finding_id, suggested_decision, actual_decision, confidence,
+             was_correct, group_key, analyst_name)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        """,
+            (
+                data["finding_id"],
+                suggested_decision,
+                data["decision"],
+                confidence,
+                was_correct,
+                group_key,
+                get_current_user(),
+            ),
+        )
+
+        logger.info(
+            f"Suggestion accuracy tracked: {'✓' if was_correct else '✗'} "
+            f"(confidence: {confidence:.2f}, group: {group_key})"
         )
 
     conn.commit()
@@ -865,6 +988,90 @@ def rule_recommendations():
     return render_template("rule_recommendations.html", recommendations=recommendations)
 
 
+@app.route("/pre_triage_stats")
+def pre_triage_stats():
+    """Dashboard showing pre-triage performance and cost savings."""
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    c = conn.cursor()
+
+    # Overall accuracy
+    c.execute("""
+        SELECT
+            COUNT(*) as total,
+            SUM(CASE WHEN was_correct THEN 1 ELSE 0 END) as correct,
+            AVG(confidence) as avg_confidence
+        FROM suggestion_accuracy
+    """)
+    overall = c.fetchone()
+
+    # Accuracy by decision type
+    c.execute("""
+        SELECT
+            suggested_decision,
+            COUNT(*) as total,
+            SUM(CASE WHEN was_correct THEN 1 ELSE 0 END) as correct,
+            ROUND(AVG(confidence), 2) as avg_confidence
+        FROM suggestion_accuracy
+        GROUP BY suggested_decision
+    """)
+    by_decision = c.fetchall()
+
+    # Accuracy by confidence bucket
+    c.execute("""
+        SELECT
+            CASE
+                WHEN confidence >= 0.90 THEN '90-100%'
+                WHEN confidence >= 0.80 THEN '80-90%'
+                WHEN confidence >= 0.70 THEN '70-80%'
+                ELSE '<70%'
+            END as bucket,
+            COUNT(*) as total,
+            SUM(CASE WHEN was_correct THEN 1 ELSE 0 END) as correct
+        FROM suggestion_accuracy
+        GROUP BY bucket
+        ORDER BY bucket DESC
+    """)
+    by_confidence = c.fetchall()
+
+    # Cost statistics
+    c.execute("""
+        SELECT
+            COUNT(DISTINCT group_key) as unique_groups,
+            COUNT(*) as total_suggestions,
+            SUM(bedrock_cost) as total_cost,
+            AVG(similar_findings_count) as avg_group_size
+        FROM pre_triage_suggestions
+    """)
+    cost_stats = c.fetchone()
+
+    conn.close()
+
+    # Calculate cost savings
+    total_cost = cost_stats['total_cost'] if cost_stats['total_cost'] else 0
+    total_suggestions = cost_stats['total_suggestions'] if cost_stats['total_suggestions'] else 0
+
+    if total_suggestions > 0:
+        without_grouping_cost = total_suggestions * 0.015  # Estimate per-finding cost
+        savings = without_grouping_cost - total_cost
+        savings_pct = (savings / without_grouping_cost) * 100 if without_grouping_cost > 0 else 0
+    else:
+        savings = 0
+        savings_pct = 0
+        without_grouping_cost = 0
+
+    return render_template(
+        'pre_triage_stats.html',
+        overall=overall,
+        by_decision=by_decision,
+        by_confidence=by_confidence,
+        cost_stats=cost_stats,
+        savings=savings,
+        savings_pct=savings_pct,
+        without_grouping_cost=without_grouping_cost
+    )
+
+
 @app.route("/approve_rule", methods=["POST"])
 def approve_rule():
     """Approve a recommended rule."""
@@ -1094,6 +1301,18 @@ def create_ticket():
                     get_current_user(),  # Get from OAuth session or 'analyst' if not authenticated
                 ),
             )
+
+            # Save remediation steps to triage_decisions
+            if data.get("remediation_steps"):
+                c.execute(
+                    """
+                    UPDATE triage_decisions
+                    SET remediation_steps = ?
+                    WHERE finding_id = ?
+                """,
+                    (data["remediation_steps"], finding["id"]),
+                )
+
             conn.commit()
             conn.close()
 
@@ -1216,6 +1435,18 @@ def bulk_create_tickets():
                         mode == TicketCreationMode.SINGLE_BULK,
                     ),
                 )
+
+                # Save remediation steps to triage_decisions
+                if data.get("remediation_steps"):
+                    c.execute(
+                        """
+                        UPDATE triage_decisions
+                        SET remediation_steps = ?
+                        WHERE finding_id = ?
+                    """,
+                        (data["remediation_steps"], result.finding_id),
+                    )
+
                 success_count += 1
 
         conn.commit()
@@ -1285,6 +1516,305 @@ def ticket_status(finding_id):
         )
     else:
         return jsonify({"has_ticket": False})
+
+
+@app.route("/validate_existing_ticket", methods=["POST"])
+def validate_existing_ticket():
+    """Validate an existing ticket and return its details."""
+    try:
+        data = request.json
+        ticket_id = data.get("ticket_id")
+        plugin_name = data.get("plugin", "jira")
+
+        if not ticket_id:
+            return jsonify({"error": "Ticket ID is required"}), 400
+
+        log_ticket_operation(
+            "validate_ticket",
+            plugin_name,
+            f"Validating ticket {ticket_id}",
+            "info",
+        )
+
+        plugin = plugin_manager.get_plugin(plugin_name)
+        if not plugin:
+            return jsonify({"error": f"Plugin {plugin_name} not found"}), 404
+
+        # Get ticket details
+        ticket_details = plugin.get_ticket_details(ticket_id)
+
+        if not ticket_details:
+            log_ticket_operation(
+                "validate_ticket",
+                plugin_name,
+                f"Ticket {ticket_id} not found",
+                "error",
+            )
+            return jsonify({"error": "Ticket not found", "valid": False}), 404
+
+        log_ticket_operation(
+            "validate_ticket",
+            plugin_name,
+            f"Ticket {ticket_id} validated successfully",
+            "info",
+        )
+
+        return jsonify({"valid": True, "ticket": ticket_details})
+
+    except Exception as e:
+        log_ticket_operation(
+            "validate_ticket", plugin_name, f"Validation error: {str(e)}", "error"
+        )
+        return jsonify({"error": str(e), "valid": False}), 500
+
+
+@app.route("/link_to_existing_ticket", methods=["POST"])
+def link_to_existing_ticket():
+    """Link a finding to an existing ticket."""
+    try:
+        data = request.json
+        finding_id = data.get("finding_id")
+        ticket_id = data.get("ticket_id")
+        plugin_name = data.get("plugin", "jira")
+
+        if not finding_id or not ticket_id:
+            return jsonify({"error": "Finding ID and Ticket ID are required"}), 400
+
+        log_ticket_operation(
+            "link_existing",
+            plugin_name,
+            f"Linking finding {finding_id} to ticket {ticket_id}",
+            "info",
+        )
+
+        # Get finding details
+        conn = sqlite3.connect(DB_PATH)
+        conn.row_factory = sqlite3.Row
+        c = conn.cursor()
+        c.execute("SELECT * FROM findings WHERE id = ?", (finding_id,))
+        finding = c.fetchone()
+
+        if not finding:
+            conn.close()
+            log_ticket_operation(
+                "link_existing",
+                plugin_name,
+                f"Finding not found: {finding_id}",
+                "error",
+            )
+            return jsonify({"error": "Finding not found"}), 404
+
+        # Get plugin
+        plugin = plugin_manager.get_plugin(plugin_name)
+        if not plugin:
+            conn.close()
+            return jsonify({"error": f"Plugin {plugin_name} not found"}), 404
+
+        # Create TicketData object
+        from src.integrations.base import TicketData
+
+        ticket_data = TicketData(
+            finding_id=finding["id"],
+            cve_id=finding["cve_id"] or "N/A",
+            package_name=finding["package_name"] or "Unknown",
+            package_version=finding["package_version"] or "Unknown",
+            severity=finding["severity"] or "MEDIUM",
+            resource_type=finding["resource_type"] or "Unknown",
+            resource_id=finding["resource_id"] or "Unknown",
+            inspector_arn=finding["id"],
+            inspector_score=finding.get("inspector_score", 0.0),
+            file_path=finding.get("file_path"),
+            source_lambda_layer_arn=finding.get("source_lambda_layer_arn"),
+            remediation_steps="",  # Not needed for appending
+            analyst_name=session.get("user_email", "unknown"),
+        )
+
+        # Append finding to existing ticket
+        success = plugin.append_findings_to_ticket(ticket_id, [ticket_data])
+
+        if not success:
+            conn.close()
+            log_ticket_operation(
+                "link_existing",
+                plugin_name,
+                f"Failed to append finding to ticket {ticket_id}",
+                "error",
+            )
+            return jsonify({"error": "Failed to append finding to ticket"}), 500
+
+        # Get ticket URL
+        ticket_details = plugin.get_ticket_details(ticket_id)
+        ticket_url = ticket_details["url"] if ticket_details else None
+
+        # Record in database
+        c.execute(
+            """
+            INSERT INTO ticket_integrations
+            (finding_id, plugin_name, ticket_id, ticket_url, created_by, is_bulk_ticket)
+            VALUES (?, ?, ?, ?, ?, 0)
+        """,
+            (finding_id, plugin_name, ticket_id, ticket_url, session.get("user_email")),
+        )
+
+        # Optionally save remediation steps to triage_decisions
+        if data.get("remediation_steps"):
+            c.execute(
+                """
+                UPDATE triage_decisions
+                SET remediation_steps = ?
+                WHERE finding_id = ?
+            """,
+                (data["remediation_steps"], finding_id),
+            )
+
+        conn.commit()
+        conn.close()
+
+        log_ticket_operation(
+            "link_existing",
+            plugin_name,
+            f"Successfully linked finding {finding_id} to ticket {ticket_id}",
+            "info",
+        )
+
+        return jsonify({"success": True, "ticket_id": ticket_id, "ticket_url": ticket_url})
+
+    except Exception as e:
+        log_ticket_operation(
+            "link_existing", plugin_name, f"Error linking to ticket: {str(e)}", "error"
+        )
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route("/bulk_link_to_existing_ticket", methods=["POST"])
+def bulk_link_to_existing_ticket():
+    """Link multiple findings to an existing ticket."""
+    try:
+        data = request.json
+        finding_ids = data.get("finding_ids", [])
+        ticket_id = data.get("ticket_id")
+        plugin_name = data.get("plugin", "jira")
+
+        if not finding_ids or not ticket_id:
+            return jsonify({"error": "Finding IDs and Ticket ID are required"}), 400
+
+        log_ticket_operation(
+            "bulk_link_existing",
+            plugin_name,
+            f"Linking {len(finding_ids)} findings to ticket {ticket_id}",
+            "info",
+        )
+
+        # Get findings
+        conn = sqlite3.connect(DB_PATH)
+        conn.row_factory = sqlite3.Row
+        c = conn.cursor()
+
+        placeholders = ",".join("?" * len(finding_ids))
+        c.execute(f"SELECT * FROM findings WHERE id IN ({placeholders})", finding_ids)
+        findings = c.fetchall()
+
+        if not findings:
+            conn.close()
+            log_ticket_operation(
+                "bulk_link_existing", plugin_name, "No findings found", "error"
+            )
+            return jsonify({"error": "No findings found"}), 404
+
+        # Get plugin
+        plugin = plugin_manager.get_plugin(plugin_name)
+        if not plugin:
+            conn.close()
+            return jsonify({"error": f"Plugin {plugin_name} not found"}), 404
+
+        # Create TicketData objects
+        from src.integrations.base import TicketData
+
+        tickets_data = []
+        for finding in findings:
+            ticket_data = TicketData(
+                finding_id=finding["id"],
+                cve_id=finding["cve_id"] or "N/A",
+                package_name=finding["package_name"] or "Unknown",
+                package_version=finding["package_version"] or "Unknown",
+                severity=finding["severity"] or "MEDIUM",
+                resource_type=finding["resource_type"] or "Unknown",
+                resource_id=finding["resource_id"] or "Unknown",
+                inspector_arn=finding["id"],
+                inspector_score=finding.get("inspector_score", 0.0),
+                file_path=finding.get("file_path"),
+                source_lambda_layer_arn=finding.get("source_lambda_layer_arn"),
+                remediation_steps="",
+                analyst_name=session.get("user_email", "unknown"),
+            )
+            tickets_data.append(ticket_data)
+
+        # Append findings to existing ticket
+        success = plugin.append_findings_to_ticket(ticket_id, tickets_data)
+
+        if not success:
+            conn.close()
+            log_ticket_operation(
+                "bulk_link_existing",
+                plugin_name,
+                f"Failed to append findings to ticket {ticket_id}",
+                "error",
+            )
+            return jsonify({"error": "Failed to append findings to ticket"}), 500
+
+        # Get ticket URL
+        ticket_details = plugin.get_ticket_details(ticket_id)
+        ticket_url = ticket_details["url"] if ticket_details else None
+
+        # Record in database for all findings
+        for finding_id in finding_ids:
+            c.execute(
+                """
+                INSERT INTO ticket_integrations
+                (finding_id, plugin_name, ticket_id, ticket_url, created_by, is_bulk_ticket)
+                VALUES (?, ?, ?, ?, ?, 1)
+            """,
+                (finding_id, plugin_name, ticket_id, ticket_url, session.get("user_email")),
+            )
+
+            # Optionally save remediation steps to triage_decisions
+            if data.get("remediation_steps"):
+                c.execute(
+                    """
+                    UPDATE triage_decisions
+                    SET remediation_steps = ?
+                    WHERE finding_id = ?
+                """,
+                    (data["remediation_steps"], finding_id),
+                )
+
+        conn.commit()
+        conn.close()
+
+        log_ticket_operation(
+            "bulk_link_existing",
+            plugin_name,
+            f"Successfully linked {len(finding_ids)} findings to ticket {ticket_id}",
+            "info",
+        )
+
+        return jsonify(
+            {
+                "success": True,
+                "ticket_id": ticket_id,
+                "ticket_url": ticket_url,
+                "count": len(finding_ids),
+            }
+        )
+
+    except Exception as e:
+        log_ticket_operation(
+            "bulk_link_existing",
+            plugin_name,
+            f"Error bulk linking to ticket: {str(e)}",
+            "error",
+        )
+        return jsonify({"error": str(e)}), 500
 
 
 @app.route("/ticket_log_stream")

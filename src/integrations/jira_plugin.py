@@ -245,6 +245,100 @@ class JiraPlugin(TicketingPlugin):
             self.log(f"Failed to get ticket status: {e}", "error")
             return None
 
+    def get_ticket_details(self, ticket_id: str) -> Optional[Dict[str, Any]]:
+        """Get full ticket details from Jira including description."""
+        try:
+            self.log(f"Fetching details for ticket {ticket_id}", "debug")
+            issue = self.jira_client.issue(ticket_id)
+
+            status_name = issue.fields.status.name.lower()
+            is_closed = status_name in ['done', 'closed', 'resolved', 'cancelled']
+
+            return {
+                'id': issue.key,
+                'status': issue.fields.status.name,
+                'summary': issue.fields.summary,
+                'description': issue.fields.description or '',
+                'url': f"{self.jira_url}/browse/{issue.key}",
+                'created': str(issue.fields.created),
+                'updated': str(issue.fields.updated),
+                'is_closed': is_closed
+            }
+        except JIRAError as e:
+            self.log(f"Failed to get ticket details: {e}", "error")
+            return None
+
+    def append_findings_to_ticket(
+        self,
+        ticket_id: str,
+        findings_data: List[TicketData]
+    ) -> bool:
+        """Append new findings to an existing Jira ticket."""
+        try:
+            self.log(f"Appending {len(findings_data)} finding(s) to ticket {ticket_id}", "info")
+
+            # Get current ticket
+            issue = self.jira_client.issue(ticket_id)
+            current_description = issue.fields.description or ''
+
+            # Build appended findings section
+            append_parts = [
+                '',
+                '',
+                f'h2. Additional Findings Added ({len(findings_data)} finding{"s" if len(findings_data) > 1 else ""})',
+                ''
+            ]
+
+            # Group by CVE
+            cve_groups = {}
+            for finding in findings_data:
+                if finding.cve_id not in cve_groups:
+                    cve_groups[finding.cve_id] = []
+                cve_groups[finding.cve_id].append(finding)
+
+            for cve_id, findings in cve_groups.items():
+                append_parts.extend([
+                    f'h3. {cve_id} ({len(findings)} resource{"s" if len(findings) > 1 else ""})',
+                    f'*Package:* {findings[0].package_name} {findings[0].package_version}',
+                    f'*Severity:* {findings[0].severity}',
+                    '',
+                    '*Affected Resources:*'
+                ])
+
+                for finding in findings[:20]:  # Limit to 20 per CVE
+                    append_parts.append(f'* {finding.resource_id}')
+                    if finding.file_path:
+                        append_parts.append(f'  - File: {{{{monospace}}}}{finding.file_path}{{{{monospace}}}}')
+
+                if len(findings) > 20:
+                    append_parts.append(f'* _...and {len(findings) - 20} more_')
+
+                append_parts.append('')
+
+            # Add timestamp and attribution
+            from datetime import datetime
+            timestamp = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+            append_parts.extend([
+                '',
+                f'_Added via Castalia on {timestamp}_'
+            ])
+
+            # Combine with existing description
+            new_description = current_description + '\n'.join(append_parts)
+
+            # Update the ticket
+            issue.update(fields={'description': new_description})
+
+            self.log(f"Successfully appended findings to ticket {ticket_id}", "info")
+            return True
+
+        except JIRAError as e:
+            self.log(f"Failed to append findings to ticket: {e}", "error")
+            return False
+        except Exception as e:
+            self.log(f"Unexpected error appending findings: {str(e)}", "error")
+            return False
+
     def update_ticket(self, ticket_id: str, updates: Dict[str, Any]) -> bool:
         """Update a Jira ticket."""
         try:

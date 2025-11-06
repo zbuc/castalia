@@ -412,6 +412,7 @@
                 {% else %}
                 <th>Decision</th>
                 <th>Triaged By</th>
+                <th>Ticket</th>
                 {% endif %}
                 <th>Actions</th>
             </tr>
@@ -451,6 +452,16 @@
                 <td>
                     <div>{{ finding.analyst_name or 'Unknown' }}</div>
                     <div class="time-ago">{{ finding.decided_at }}</div>
+                </td>
+                <td>
+                    {% if finding.ticket_url %}
+                    <a href="{{ finding.ticket_url }}" target="_blank"
+                       rel="noopener noreferrer" class="cve-link">
+                        {{ finding.ticket_id }}
+                    </a>
+                    {% else %}
+                    <span style="color: #858585;">-</span>
+                    {% endif %}
                 </td>
                 {% endif %}
                 <td>
