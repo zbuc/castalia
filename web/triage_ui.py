@@ -97,6 +97,12 @@ def init_db():
             status TEXT DEFAULT 'pending',
             imported_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 
+            -- Finding lifecycle tracking
+            archived BOOLEAN DEFAULT 0,
+            archived_at DATETIME,
+            previous_status TEXT,
+            status_updated_at DATETIME,
+
             -- Rich context fields for pre-triage
             description TEXT,
             cvss_adjustments TEXT,
@@ -206,6 +212,23 @@ def init_db():
 
     c.execute("CREATE INDEX IF NOT EXISTS idx_was_correct ON suggestion_accuracy(was_correct)")
     c.execute("CREATE INDEX IF NOT EXISTS idx_confidence ON suggestion_accuracy(confidence)")
+
+    # Track finding status changes for audit trail
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS finding_status_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            finding_id TEXT NOT NULL,
+            old_status TEXT,
+            new_status TEXT NOT NULL,
+            changed_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            changed_by TEXT NOT NULL,
+            notes TEXT,
+            FOREIGN KEY (finding_id) REFERENCES findings(id)
+        )
+    """)
+
+    c.execute("CREATE INDEX IF NOT EXISTS idx_finding_history ON finding_status_history(finding_id)")
+    c.execute("CREATE INDEX IF NOT EXISTS idx_status_changed_at ON finding_status_history(changed_at)")
 
     conn.commit()
     conn.close()
@@ -886,6 +909,15 @@ def find_similar_findings_by_pattern(pattern_type, pattern_data, cursor, columns
             (pattern_data["package_name"], pattern_data["package_version"], pattern_data["resource_type"]),
         )
 
+    elif pattern_type == "same_package_and_version":
+        cursor.execute(
+            f"""
+            SELECT {columns} FROM findings
+            WHERE package_name = ? AND package_version = ?
+        """,
+            (pattern_data["package_name"], pattern_data["package_version"]),
+        )
+
     elif pattern_type == "same_lambda_layer":
         cursor.execute(
             f"""
@@ -893,6 +925,22 @@ def find_similar_findings_by_pattern(pattern_type, pattern_data, cursor, columns
             WHERE source_lambda_layer_arn = ? AND source_lambda_layer_arn != ''
         """,
             (pattern_data.get("source_lambda_layer_arn", ""),),
+        )
+
+    elif pattern_type == "same_package_version_and_layer":
+        cursor.execute(
+            f"""
+            SELECT {columns} FROM findings
+            WHERE package_name = ?
+              AND package_version = ?
+              AND source_lambda_layer_arn = ?
+              AND source_lambda_layer_arn != ''
+        """,
+            (
+                pattern_data["package_name"],
+                pattern_data["package_version"],
+                pattern_data.get("source_lambda_layer_arn", ""),
+            ),
         )
 
     return cursor.fetchall()

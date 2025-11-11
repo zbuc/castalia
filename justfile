@@ -16,8 +16,13 @@ setup:
     python3 -m venv venv
     source venv/bin/activate
 
-    # Install dependencies
+    # Install Python dependencies
     pip install -r requirements.txt
+
+    # Install frontend dependencies
+    cd frontend
+    npm install
+    cd ..
 
     # Create necessary directories
     mkdir -p data output
@@ -25,16 +30,54 @@ setup:
     # Copy sample data
     cp data/sample_inspector_findings.json data/inspector_findings.json || true
 
-    echo "✅ Setup complete! Activate venv: source venv/bin/activate"
+    echo "✅ Setup complete!"
+    echo "   Backend: source venv/bin/activate && cd backend && uvicorn main:app --reload"
+    echo "   Frontend: cd frontend && npm run dev"
+    echo "   Or use: just dev"
 
-# Start local development server
+# Start local development servers (backend + frontend)
 dev:
     #!/usr/bin/env bash
     set -euo pipefail
-    echo "🚀 Starting local development server..."
-    export FLASK_ENV=development
-    export FLASK_DEBUG=1
-    python web/triage_ui.py
+    echo "🚀 Starting development servers..."
+    echo "   Backend: http://localhost:8000"
+    echo "   Frontend: http://localhost:5173"
+    echo ""
+    echo "Press Ctrl+C to stop both servers"
+
+    # Start backend in background
+    source venv/bin/activate
+    cd backend
+    uvicorn main:app --reload --host 0.0.0.0 --port 8000 &
+    BACKEND_PID=$!
+    cd ..
+
+    # Start frontend in background
+    cd frontend
+    npm run dev &
+    FRONTEND_PID=$!
+    cd ..
+
+    # Wait for both processes
+    trap "kill $BACKEND_PID $FRONTEND_PID 2>/dev/null || true" EXIT
+    wait
+
+# Start backend only
+dev-backend:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    echo "🚀 Starting FastAPI backend..."
+    source venv/bin/activate
+    cd backend
+    uvicorn main:app --reload --host 0.0.0.0 --port 8000
+
+# Start frontend only
+dev-frontend:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    echo "🚀 Starting React frontend..."
+    cd frontend
+    npm run dev
 
 # Start with Docker Compose (production-like)
 up:
@@ -45,7 +88,8 @@ up:
 up-detached:
     @echo "🐳 Starting Castalia in background..."
     docker compose up -d --build
-    @echo "✅ Running at http://localhost:6500"
+    @echo "✅ Backend running at http://localhost:8000"
+    @echo "   Frontend running at http://localhost:5173"
     @echo "   Logs: just logs"
     @echo "   Stop: just down"
 
@@ -75,17 +119,34 @@ lint:
     #!/usr/bin/env bash
     set -euo pipefail
     source venv/bin/activate || true
-    echo "🔍 Linting code..."
-    flake8 src/ web/ --max-line-length=120 || true
-    black --check src/ web/ || true
+    echo "🔍 Linting Python code..."
+    flake8 src/ backend/ --max-line-length=120 || true
+    black --check src/ backend/ || true
+
+    echo "🔍 Linting TypeScript code..."
+    cd frontend
+    npm run lint || true
+    cd ..
 
 # Format code
 format:
     #!/usr/bin/env bash
     set -euo pipefail
     source venv/bin/activate || true
-    echo "✨ Formatting code..."
-    black src/ web/
+    echo "✨ Formatting Python code..."
+    black src/ backend/
+
+    echo "✨ TypeScript formatting (run eslint --fix manually if needed)"
+
+# Build frontend for production
+build-frontend:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    echo "🔨 Building frontend for production..."
+    cd frontend
+    npm run build
+    cd ..
+    echo "✅ Frontend built to frontend/dist/"
 
 # Load sample Inspector data
 load-sample-data:
@@ -109,7 +170,7 @@ export-training:
     set -euo pipefail
     source venv/bin/activate || true
     echo "📤 Exporting training data..."
-    python -c "from web.triage_ui import app; app.test_client().get('/export_training_data')"
+    curl -s http://localhost:8000/api/stats/export-training-data -o output/training_data.json
     echo "✅ Exported to output/training_data.json"
 
 # Clean up generated files
@@ -119,11 +180,14 @@ clean:
     find . -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
     find . -type f -name "*.pyc" -delete
     rm -rf .pytest_cache
+    rm -rf frontend/dist
+    rm -rf frontend/node_modules/.vite
 
 # Deep clean (including venv and data)
 clean-all: clean
     @echo "🧹 Deep cleaning..."
     rm -rf venv
+    rm -rf frontend/node_modules
     rm -rf output/*.db output/*.json
     docker compose down -v
 
@@ -350,6 +414,13 @@ health:
         echo "❌ Virtual environment missing (run: just setup)"
     fi
 
+    # Check if frontend dependencies installed
+    if [ -d "frontend/node_modules" ]; then
+        echo "✅ Frontend dependencies installed"
+    else
+        echo "❌ Frontend dependencies missing (run: cd frontend && npm install)"
+    fi
+
     # Check if database exists
     if [ -f "output/triage.db" ]; then
         echo "✅ Database exists"
@@ -369,4 +440,18 @@ health:
         echo "✅ Containers are running"
     else
         echo "⚠️  No containers running (run: just up)"
+    fi
+
+    # Check if backend is responding
+    if curl -s http://localhost:8000/api/health > /dev/null 2>&1; then
+        echo "✅ Backend API responding (http://localhost:8000)"
+    else
+        echo "⚠️  Backend not responding (run: just dev-backend)"
+    fi
+
+    # Check if frontend is responding
+    if curl -s http://localhost:5173 > /dev/null 2>&1; then
+        echo "✅ Frontend responding (http://localhost:5173)"
+    else
+        echo "⚠️  Frontend not responding (run: just dev-frontend)"
     fi

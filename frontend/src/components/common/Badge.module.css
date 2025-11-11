@@ -1,0 +1,45 @@
+.badge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: bold;
+  text-transform: uppercase;
+}
+
+/* Severity badges */
+.severity.critical {
+  background: #3e0e0e;
+  color: #ff6b6b;
+}
+
+.severity.high {
+  background: #5a1e1e;
+  color: #f14c4c;
+}
+
+.severity.medium {
+  background: #5a4d0a;
+  color: #cca700;
+}
+
+.severity.low {
+  background: #3e3e42;
+  color: #858585;
+}
+
+/* Decision badges */
+.decision.relevant {
+  background: #5a1e1e;
+  color: #f14c4c;
+}
+
+.decision.irrelevant {
+  background: #3e3e42;
+  color: #858585;
+}
+
+.decision.mitigated {
+  background: #1e4d2b;
+  color: #4ec9b0;
+}

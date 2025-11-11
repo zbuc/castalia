@@ -263,28 +263,137 @@ class InspectorSync:
         logger.info(f"Importing {len(findings)} findings to database...")
 
         conn = sqlite3.connect(self.db_path)
+        conn.row_factory = sqlite3.Row
         c = conn.cursor()
 
         imported = 0
         updated = 0
+        archived = 0
+        unarchived = 0
 
         for finding in findings:
-            # Check if finding already exists
-            c.execute('SELECT id FROM findings WHERE id = ?', (finding['id'],))
-            exists = c.fetchone()
+            # Check if finding already exists and get current status
+            c.execute('SELECT id, status, archived FROM findings WHERE id = ?', (finding['id'],))
+            existing = c.fetchone()
 
-            if exists:
-                # Update existing finding
-                c.execute('''
-                    UPDATE findings
-                    SET severity = ?, inspector_score = ?, status = ?
-                    WHERE id = ?
-                ''', (
-                    finding['severity'],
-                    finding['inspector_score'],
-                    finding['status'],
-                    finding['id']
-                ))
+            if existing:
+                old_status = existing['status']
+                new_status = finding['status']
+                was_archived = existing['archived']
+
+                # Detect status change
+                if old_status != new_status:
+                    logger.info(f"Status change detected for {finding['id']}: {old_status} -> {new_status}")
+
+                    # Check if finding has been triaged
+                    c.execute('SELECT finding_id FROM triage_decisions WHERE finding_id = ?', (finding['id'],))
+                    has_triage = c.fetchone() is not None
+
+                    # Auto-archive if ACTIVE -> CLOSED without triage
+                    should_archive = (old_status == 'ACTIVE' and new_status == 'CLOSED' and not has_triage)
+
+                    # Unarchive if CLOSED -> ACTIVE (finding reopened)
+                    should_unarchive = (old_status == 'CLOSED' and new_status == 'ACTIVE' and was_archived)
+
+                    if should_archive:
+                        c.execute('''
+                            UPDATE findings
+                            SET severity = ?, inspector_score = ?, status = ?,
+                                archived = 1, archived_at = CURRENT_TIMESTAMP,
+                                previous_status = ?, status_updated_at = CURRENT_TIMESTAMP
+                            WHERE id = ?
+                        ''', (
+                            finding['severity'],
+                            finding['inspector_score'],
+                            new_status,
+                            old_status,
+                            finding['id']
+                        ))
+
+                        # Record status change in history
+                        c.execute('''
+                            INSERT INTO finding_status_history (finding_id, old_status, new_status, changed_by, notes)
+                            VALUES (?, ?, ?, ?, ?)
+                        ''', (
+                            finding['id'],
+                            old_status,
+                            new_status,
+                            'inspector_sync',
+                            'Auto-archived: Finding closed by AWS Inspector without manual triage'
+                        ))
+
+                        archived += 1
+                        logger.info(f"Auto-archived {finding['id']} (closed without triage)")
+
+                    elif should_unarchive:
+                        c.execute('''
+                            UPDATE findings
+                            SET severity = ?, inspector_score = ?, status = ?,
+                                archived = 0, archived_at = NULL,
+                                previous_status = ?, status_updated_at = CURRENT_TIMESTAMP
+                            WHERE id = ?
+                        ''', (
+                            finding['severity'],
+                            finding['inspector_score'],
+                            new_status,
+                            old_status,
+                            finding['id']
+                        ))
+
+                        # Record status change in history
+                        c.execute('''
+                            INSERT INTO finding_status_history (finding_id, old_status, new_status, changed_by, notes)
+                            VALUES (?, ?, ?, ?, ?)
+                        ''', (
+                            finding['id'],
+                            old_status,
+                            new_status,
+                            'inspector_sync',
+                            'Unarchived: Finding reopened by AWS Inspector'
+                        ))
+
+                        unarchived += 1
+                        logger.info(f"Unarchived {finding['id']} (reopened by Inspector)")
+
+                    else:
+                        # Normal status update
+                        c.execute('''
+                            UPDATE findings
+                            SET severity = ?, inspector_score = ?, status = ?,
+                                previous_status = ?, status_updated_at = CURRENT_TIMESTAMP
+                            WHERE id = ?
+                        ''', (
+                            finding['severity'],
+                            finding['inspector_score'],
+                            new_status,
+                            old_status,
+                            finding['id']
+                        ))
+
+                        # Record status change in history
+                        c.execute('''
+                            INSERT INTO finding_status_history (finding_id, old_status, new_status, changed_by, notes)
+                            VALUES (?, ?, ?, ?, ?)
+                        ''', (
+                            finding['id'],
+                            old_status,
+                            new_status,
+                            'inspector_sync',
+                            f'Status updated during sync'
+                        ))
+
+                else:
+                    # No status change, just update other fields
+                    c.execute('''
+                        UPDATE findings
+                        SET severity = ?, inspector_score = ?
+                        WHERE id = ?
+                    ''', (
+                        finding['severity'],
+                        finding['inspector_score'],
+                        finding['id']
+                    ))
+
                 updated += 1
             else:
                 # Insert new finding with all fields including rich context
@@ -331,6 +440,10 @@ class InspectorSync:
         conn.close()
 
         logger.info(f"Imported {imported} new findings, updated {updated} existing")
+        if archived > 0:
+            logger.info(f"Auto-archived {archived} findings (closed without triage)")
+        if unarchived > 0:
+            logger.info(f"Unarchived {unarchived} findings (reopened by Inspector)")
 
     def push_triage_decisions(self):
         """

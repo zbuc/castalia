@@ -1,0 +1,341 @@
+.container {
+  min-height: 100vh;
+  padding: 20px;
+  max-width: 1400px;
+  margin: 0 auto;
+  box-sizing: border-box;
+}
+
+.header {
+  margin-bottom: 30px;
+  padding: 20px;
+  background: #252526;
+  border-left: 4px solid #4ec9b0;
+}
+
+.headerTop {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 15px;
+}
+
+.header h1 {
+  margin: 0;
+  color: #4ec9b0;
+  font-size: 24px;
+}
+
+.nav {
+  display: flex;
+  gap: 20px;
+}
+
+.nav a {
+  color: #4ec9b0;
+  text-decoration: none;
+  font-size: 14px;
+  transition: color 0.2s;
+}
+
+.nav a:hover {
+  color: #5fd9ba;
+}
+
+.subtitle {
+  color: #858585;
+  font-size: 14px;
+  margin: 0;
+  line-height: 1.6;
+}
+
+.overviewSection {
+  margin-bottom: 30px;
+}
+
+.overviewSection h2 {
+  color: #4ec9b0;
+  margin-bottom: 15px;
+}
+
+.statsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 20px;
+}
+
+.statCard {
+  background: #252526;
+  padding: 20px;
+  border-radius: 4px;
+  text-align: center;
+  border-left: 4px solid #4ec9b0;
+}
+
+.statValue {
+  font-size: 36px;
+  color: #4ec9b0;
+  font-weight: bold;
+  margin-bottom: 8px;
+}
+
+.statLabel {
+  font-size: 12px;
+  color: #858585;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.section {
+  margin-bottom: 30px;
+  padding: 20px;
+  background: #252526;
+  border-radius: 4px;
+}
+
+.section h2 {
+  color: #4ec9b0;
+  margin: 0 0 15px 0;
+}
+
+.sectionDescription {
+  color: #858585;
+  font-size: 13px;
+  margin: 0 0 20px 0;
+}
+
+.distributionChart {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
+.barContainer {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.barLabel {
+  display: flex;
+  justify-content: space-between;
+  font-size: 14px;
+}
+
+.decisionName {
+  color: #d4d4d4;
+  font-weight: bold;
+  text-transform: capitalize;
+}
+
+.count {
+  color: #858585;
+}
+
+.bar {
+  height: 30px;
+  background: #1e1e1e;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.barFill {
+  height: 100%;
+  transition: width 0.3s ease;
+  display: flex;
+  align-items: center;
+  padding-left: 10px;
+  color: white;
+  font-weight: bold;
+  font-size: 12px;
+}
+
+.barRelevant {
+  background: #f14c4c;
+}
+
+.barIrrelevant {
+  background: #858585;
+}
+
+.barMitigated {
+  background: #4ec9b0;
+}
+
+.confidenceGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 20px;
+}
+
+.confidenceCard {
+  padding: 25px;
+  border-radius: 4px;
+  text-align: center;
+  border: 2px solid;
+}
+
+.confidenceCard.highConfidence {
+  background: #1e4d2b;
+  border-color: #4ec9b0;
+}
+
+.confidenceCard.mediumConfidence {
+  background: #5a4d0a;
+  border-color: #cca700;
+}
+
+.confidenceCard.lowConfidence {
+  background: #3e3e42;
+  border-color: #858585;
+}
+
+.confidenceValue {
+  font-size: 42px;
+  font-weight: bold;
+  margin-bottom: 8px;
+}
+
+.highConfidence .confidenceValue {
+  color: #4ec9b0;
+}
+
+.mediumConfidence .confidenceValue {
+  color: #cca700;
+}
+
+.lowConfidence .confidenceValue {
+  color: #858585;
+}
+
+.confidenceLabel {
+  font-size: 14px;
+  font-weight: bold;
+  margin-bottom: 5px;
+  color: #d4d4d4;
+}
+
+.confidenceRange {
+  font-size: 12px;
+  color: #858585;
+}
+
+.recentTable {
+  overflow-x: auto;
+}
+
+.recentTable table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.recentTable th {
+  text-align: left;
+  padding: 12px;
+  background: #1e1e1e;
+  color: #858585;
+  font-size: 12px;
+  text-transform: uppercase;
+  font-weight: bold;
+}
+
+.recentTable td {
+  padding: 12px;
+  border-bottom: 1px solid #3e3e42;
+  color: #d4d4d4;
+  font-size: 14px;
+}
+
+.recentTable tr:hover {
+  background: #1e1e1e;
+}
+
+.recentTable code {
+  background: #1e1e1e;
+  padding: 3px 6px;
+  border-radius: 3px;
+  font-family: 'SF Mono', 'Monaco', 'Cascadia Code', monospace;
+  font-size: 12px;
+  color: #4ec9b0;
+}
+
+.decisionBadge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: bold;
+  text-transform: uppercase;
+}
+
+.decisionRelevant {
+  background: #5a1e1e;
+  color: #f14c4c;
+}
+
+.decisionIrrelevant {
+  background: #3e3e42;
+  color: #858585;
+}
+
+.decisionMitigated {
+  background: #1e4d2b;
+  color: #4ec9b0;
+}
+
+.timestamp {
+  color: #858585;
+  font-size: 12px;
+}
+
+.noData {
+  color: #858585;
+  font-style: italic;
+  padding: 20px;
+  text-align: center;
+}
+
+.infoBox {
+  margin-top: 30px;
+  padding: 20px;
+  background: #1e4d2b;
+  border-left: 4px solid #4ec9b0;
+  border-radius: 4px;
+}
+
+.infoBox h3 {
+  color: #4ec9b0;
+  margin: 0 0 12px 0;
+}
+
+.infoBox p {
+  color: #d4d4d4;
+  margin: 0 0 12px 0;
+  line-height: 1.6;
+  font-size: 14px;
+}
+
+.infoBox p:last-child {
+  margin-bottom: 0;
+}
+
+.infoBox strong {
+  color: #4ec9b0;
+}
+
+.emptyState {
+  background: #252526;
+  padding: 60px 40px;
+  text-align: center;
+  border-radius: 4px;
+  margin-top: 50px;
+}
+
+.emptyState h2 {
+  color: #4ec9b0;
+  margin-bottom: 15px;
+}
+
+.emptyState p {
+  color: #858585;
+}

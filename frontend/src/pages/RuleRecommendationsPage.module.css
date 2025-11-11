@@ -1,0 +1,249 @@
+.container {
+  min-height: 100vh;
+  padding: 20px;
+  max-width: 100vw;
+  box-sizing: border-box;
+}
+
+.header {
+  margin-bottom: 30px;
+  padding: 20px;
+  background: #252526;
+  border-left: 4px solid #4ec9b0;
+}
+
+.header h1 {
+  margin: 0 0 10px 0;
+  color: #4ec9b0;
+}
+
+.subtitle {
+  color: #858585;
+  font-size: 14px;
+  margin: 0;
+}
+
+.statsSummary {
+  display: flex;
+  gap: 20px;
+  margin-bottom: 20px;
+  padding: 15px;
+  background: #252526;
+}
+
+.statBox {
+  flex: 1;
+  text-align: center;
+}
+
+.statValue {
+  font-size: 32px;
+  color: #4ec9b0;
+  font-weight: bold;
+}
+
+.statLabel {
+  font-size: 12px;
+  color: #858585;
+  margin-top: 5px;
+}
+
+.recommendationCard {
+  background: #252526;
+  padding: 20px;
+  margin-bottom: 20px;
+  border-left: 4px solid #ce9178;
+}
+
+.recommendationCard.highConfidence {
+  border-left-color: #4ec9b0;
+}
+
+.recommendationCard.mediumConfidence {
+  border-left-color: #cca700;
+}
+
+.recommendationHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 15px;
+}
+
+.patternTitle {
+  font-size: 18px;
+  color: #4ec9b0;
+  font-weight: bold;
+}
+
+.confidenceBadge {
+  padding: 6px 12px;
+  border-radius: 3px;
+  font-size: 14px;
+  font-weight: bold;
+}
+
+.confidenceHigh {
+  background: #1e4d2b;
+  color: #4ec9b0;
+}
+
+.confidenceMedium {
+  background: #5a4d0a;
+  color: #cca700;
+}
+
+.recommendationDetails {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+  margin: 15px 0;
+  font-size: 14px;
+}
+
+.detailRow {
+  display: contents;
+}
+
+.detailLabel {
+  color: #858585;
+  font-weight: bold;
+}
+
+.detailValue {
+  color: #d4d4d4;
+}
+
+.decisionBadge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 3px;
+  font-size: 12px;
+  text-transform: uppercase;
+}
+
+.decisionRelevant {
+  background: #5a1e1e;
+  color: #f14c4c;
+}
+
+.decisionIrrelevant {
+  background: #3e3e42;
+  color: #858585;
+}
+
+.decisionMitigated {
+  background: #1e4d2b;
+  color: #4ec9b0;
+}
+
+.codeToggle {
+  cursor: pointer;
+  color: #858585;
+  margin: 15px 0;
+  list-style: none;
+}
+
+.codeToggle:hover {
+  color: #4ec9b0;
+}
+
+.ruleCode {
+  background: #1e1e1e;
+  padding: 15px;
+  margin: 15px 0;
+  border: 1px solid #3e3e42;
+  overflow-x: auto;
+}
+
+.ruleCode pre {
+  margin: 0;
+  color: #d4d4d4;
+  font-size: 13px;
+  font-family: 'SF Mono', 'Monaco', 'Cascadia Code', monospace;
+}
+
+.actionButtons {
+  display: flex;
+  gap: 10px;
+  margin-top: 15px;
+}
+
+.approveBtn {
+  flex: 1;
+  padding: 12px;
+  background: #0e639c;
+  border: none;
+  color: white;
+  font-size: 14px;
+  font-weight: bold;
+  cursor: pointer;
+  font-family: inherit;
+  border-radius: 4px;
+  transition: all 0.2s;
+}
+
+.approveBtn:hover:not(:disabled) {
+  background: #1177bb;
+}
+
+.approveBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.rejectBtn {
+  padding: 12px 24px;
+  background: #5a5a5a;
+  border: none;
+  color: white;
+  font-size: 14px;
+  cursor: pointer;
+  font-family: inherit;
+  border-radius: 4px;
+  transition: all 0.2s;
+}
+
+.rejectBtn:hover {
+  background: #6e6e6e;
+}
+
+.noRecommendations {
+  background: #252526;
+  padding: 40px;
+  text-align: center;
+  color: #858585;
+  border-radius: 4px;
+}
+
+.noRecommendations h2 {
+  color: #4ec9b0;
+  margin-bottom: 15px;
+}
+
+.noRecommendations p {
+  margin: 10px 0;
+}
+
+.hint {
+  margin-top: 20px;
+  color: #858585;
+  font-size: 13px;
+}
+
+.navLink {
+  display: inline-block;
+  margin-top: 20px;
+  padding: 10px 20px;
+  background: #3e3e42;
+  color: #d4d4d4;
+  text-decoration: none;
+  font-size: 14px;
+  border-radius: 4px;
+  transition: all 0.2s;
+}
+
+.navLink:hover {
+  background: #094771;
+  color: #4ec9b0;
+}
