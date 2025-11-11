@@ -1,0 +1,268 @@
+{
+	"Version": "2012-10-17",
+	"Statement": [
+		{
+			"Sid": "EC2NetworkingPermissions",
+			"Effect": "Allow",
+			"Action": [
+				"ec2:CreateVpc",
+				"ec2:DeleteVpc",
+				"ec2:DescribeVpcs",
+				"ec2:ModifyVpcAttribute",
+				"ec2:DescribeVpcAttribute",
+				"ec2:CreateSubnet",
+				"ec2:DeleteSubnet",
+				"ec2:DescribeSubnets",
+				"ec2:CreateRouteTable",
+				"ec2:DeleteRouteTable",
+				"ec2:DescribeRouteTables",
+				"ec2:AssociateRouteTable",
+				"ec2:CreateSecurityGroup",
+				"ec2:DeleteSecurityGroup",
+				"ec2:DescribeSecurityGroups",
+				"ec2:DescribeSecurityGroupRules",
+				"ec2:AuthorizeSecurityGroupIngress",
+				"ec2:AuthorizeSecurityGroupEgress",
+				"ec2:RevokeSecurityGroupEgress",
+				"ec2:CreateVpcEndpoint",
+				"ec2:DeleteVpcEndpoints",
+				"ec2:DescribeVpcEndpoints",
+				"ec2:CreateTags",
+				"ec2:DescribeNetworkInterfaces",
+				"ec2:DescribePrefixLists"
+			],
+			"Resource": "*",
+			"Condition": {
+				"StringEquals": {
+					"aws:RequestedRegion": "us-east-2"
+				}
+			}
+		},
+		{
+			"Sid": "EFSPermissions",
+			"Effect": "Allow",
+			"Action": [
+				"elasticfilesystem:CreateFileSystem",
+				"elasticfilesystem:DeleteFileSystem",
+				"elasticfilesystem:DescribeFileSystems",
+				"elasticfilesystem:CreateMountTarget",
+				"elasticfilesystem:DeleteMountTarget",
+				"elasticfilesystem:DescribeMountTargets",
+				"elasticfilesystem:DescribeMountTargetSecurityGroups",
+				"elasticfilesystem:CreateAccessPoint",
+				"elasticfilesystem:DeleteAccessPoint",
+				"elasticfilesystem:DescribeAccessPoints",
+				"elasticfilesystem:PutLifecycleConfiguration",
+				"elasticfilesystem:DescribeLifecycleConfiguration",
+				"elasticfilesystem:PutBackupPolicy",
+				"elasticfilesystem:DescribeBackupPolicy",
+				"elasticfilesystem:TagResource",
+				"elasticfilesystem:UntagResource"
+			],
+			"Resource": [
+				"arn:aws:elasticfilesystem:us-east-2:851725647446:file-system/*",
+				"arn:aws:elasticfilesystem:us-east-2:851725647446:access-point/*"
+			]
+		},
+		{
+			"Sid": "IAMRolePermissions",
+			"Effect": "Allow",
+			"Action": [
+				"iam:CreateRole",
+				"iam:DeleteRole",
+				"iam:GetRole",
+				"iam:TagRole",
+				"iam:UntagRole",
+				"iam:AttachRolePolicy",
+				"iam:DetachRolePolicy",
+				"iam:PutRolePolicy",
+				"iam:DeleteRolePolicy",
+				"iam:GetRolePolicy",
+				"iam:ListAttachedRolePolicies",
+				"iam:ListRolePolicies",
+				"iam:ListInstanceProfilesForRole",
+				"iam:PassRole"
+			],
+			"Resource": [
+				"arn:aws:iam::851725647446:role/castalia-*",
+				"arn:aws:iam::851725647446:role/api-gateway-cloudwatch-*"
+			]
+		},
+		{
+			"Sid": "IAMServiceLinkedRole",
+			"Effect": "Allow",
+			"Action": [
+				"iam:CreateServiceLinkedRole"
+			],
+			"Resource": "arn:aws:iam::851725647446:role/aws-service-role/*",
+			"Condition": {
+				"StringLike": {
+					"iam:AWSServiceName": [
+						"efs.amazonaws.com",
+						"lambda.amazonaws.com"
+					]
+				}
+			}
+		},
+		{
+			"Sid": "LambdaFunctionPermissions",
+			"Effect": "Allow",
+			"Action": [
+				"lambda:CreateFunction",
+				"lambda:DeleteFunction",
+				"lambda:GetFunction",
+				"lambda:GetFunctionConfiguration",
+				"lambda:UpdateFunctionCode",
+				"lambda:UpdateFunctionConfiguration",
+				"lambda:TagResource",
+				"lambda:UntagResource",
+				"lambda:ListTags",
+				"lambda:PublishVersion",
+				"lambda:GetPolicy",
+				"lambda:AddPermission",
+				"lambda:RemovePermission",
+				"lambda:InvokeFunction"
+			],
+			"Resource": [
+				"arn:aws:lambda:us-east-2:851725647446:function:castalia-*"
+			]
+		},
+		{
+			"Sid": "LambdaListPermissions",
+			"Effect": "Allow",
+			"Action": [
+				"lambda:ListFunctions",
+				"lambda:ListEventSourceMappings",
+				"lambda:ListLayers",
+				"lambda:ListLayerVersions",
+				"lambda:GetAccountSettings"
+			],
+			"Resource": "*"
+		},
+		{
+			"Sid": "LambdaEventSourceMappingPermissions",
+			"Effect": "Allow",
+			"Action": [
+				"lambda:CreateEventSourceMapping",
+				"lambda:DeleteEventSourceMapping",
+				"lambda:GetEventSourceMapping",
+				"lambda:UpdateEventSourceMapping"
+			],
+			"Resource": "arn:aws:lambda:us-east-2:851725647446:event-source-mapping:*"
+		},
+		{
+			"Sid": "ECRRepositoryPermissions",
+			"Effect": "Allow",
+			"Action": [
+				"ecr:CreateRepository",
+				"ecr:DeleteRepository",
+				"ecr:DescribeRepositories",
+				"ecr:GetRepositoryPolicy",
+				"ecr:SetRepositoryPolicy",
+				"ecr:DeleteRepositoryPolicy",
+				"ecr:PutLifecyclePolicy",
+				"ecr:GetLifecyclePolicy",
+				"ecr:DeleteLifecyclePolicy",
+				"ecr:TagResource",
+				"ecr:UntagResource",
+				"ecr:ListTagsForResource"
+			],
+			"Resource": "arn:aws:ecr:us-east-2:851725647446:repository/castalia-*"
+		},
+		{
+			"Sid": "CloudWatchLogsPermissions",
+			"Effect": "Allow",
+			"Action": [
+				"logs:CreateLogGroup",
+				"logs:DeleteLogGroup",
+				"logs:DescribeLogGroups",
+				"logs:DescribeLogStreams",
+				"logs:PutRetentionPolicy",
+				"logs:TagResource",
+				"logs:UntagResource",
+				"logs:ListTagsForResource",
+				"logs:ListTagsLogGroup",
+				"logs:PutResourcePolicy",
+				"logs:DeleteResourcePolicy",
+				"logs:DescribeResourcePolicies"
+			],
+			"Resource": [
+				"arn:aws:logs:us-east-2:851725647446:log-group:/aws/lambda/castalia-*",
+				"arn:aws:logs:us-east-2:851725647446:log-group:/aws/apigateway/castalia-*",
+				"arn:aws:logs:us-east-2:851725647446:log-group::log-stream:*"
+			]
+		},
+		{
+			"Sid": "CloudWatchLogsDelivery",
+			"Effect": "Allow",
+			"Action": [
+				"logs:CreateLogDelivery",
+				"logs:DeleteLogDelivery",
+				"logs:DescribeLogDeliveries",
+				"logs:ListLogDeliveries"
+			],
+			"Resource": "*"
+		},
+		{
+			"Sid": "APIGatewayV2Permissions",
+			"Effect": "Allow",
+			"Action": [
+				"apigatewayv2:GET",
+				"apigatewayv2:POST",
+				"apigatewayv2:PUT",
+				"apigatewayv2:PATCH",
+				"apigatewayv2:DELETE",
+				"apigatewayv2:CreateApi",
+				"apigatewayv2:DeleteApi",
+				"apigatewayv2:GetApi",
+				"apigatewayv2:UpdateApi",
+				"apigatewayv2:CreateStage",
+				"apigatewayv2:DeleteStage",
+				"apigatewayv2:GetStage",
+				"apigatewayv2:UpdateStage",
+				"apigatewayv2:CreateIntegration",
+				"apigatewayv2:DeleteIntegration",
+				"apigatewayv2:GetIntegration",
+				"apigatewayv2:UpdateIntegration",
+				"apigatewayv2:CreateRoute",
+				"apigatewayv2:DeleteRoute",
+				"apigatewayv2:GetRoute",
+				"apigatewayv2:UpdateRoute",
+				"apigatewayv2:TagResource",
+				"apigatewayv2:UntagResource",
+				"apigatewayv2:GetTags"
+			],
+			"Resource": [
+				"arn:aws:apigateway:us-east-2::/apis/*",
+				"arn:aws:apigateway:us-east-2::/apis"
+			]
+		},
+		{
+			"Sid": "APIGatewayV1Permissions",
+			"Effect": "Allow",
+			"Action": [
+				"apigateway:GET",
+				"apigateway:POST",
+				"apigateway:DELETE",
+				"apigateway:TagResource"
+			],
+			"Resource": "arn:aws:apigateway:us-east-2::/*"
+		},
+		{
+			"Sid": "EventBridgePermissions",
+			"Effect": "Allow",
+			"Action": [
+				"events:PutRule",
+				"events:DeleteRule",
+				"events:DescribeRule",
+				"events:PutTargets",
+				"events:RemoveTargets",
+				"events:ListTargetsByRule",
+				"events:TagResource",
+				"events:UntagResource",
+				"events:ListTagsForResource"
+			],
+			"Resource": "arn:aws:events:us-east-2:851725647446:rule/castalia-*"
+		}
+	]
+}

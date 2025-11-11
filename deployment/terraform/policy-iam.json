@@ -1,0 +1,43 @@
+{
+	"Version": "2012-10-17",
+	"Statement": [
+		{
+			"Sid": "IAMRolePermissions",
+			"Effect": "Allow",
+			"Action": [
+				"iam:CreateRole",
+				"iam:DeleteRole",
+				"iam:GetRole",
+				"iam:TagRole",
+				"iam:UntagRole",
+				"iam:AttachRolePolicy",
+				"iam:DetachRolePolicy",
+				"iam:PutRolePolicy",
+				"iam:DeleteRolePolicy",
+				"iam:GetRolePolicy",
+				"iam:ListAttachedRolePolicies",
+				"iam:ListRolePolicies",
+				"iam:ListInstanceProfilesForRole",
+				"iam:PassRole"
+			],
+			"Resource": [
+				"arn:aws:iam::851725647446:role/castalia-*",
+				"arn:aws:iam::851725647446:role/api-gateway-cloudwatch-*"
+			]
+		},
+		{
+			"Sid": "IAMServiceLinkedRole",
+			"Effect": "Allow",
+			"Action": "iam:CreateServiceLinkedRole",
+			"Resource": "arn:aws:iam::851725647446:role/aws-service-role/*",
+			"Condition": {
+				"StringLike": {
+					"iam:AWSServiceName": [
+						"efs.amazonaws.com",
+						"lambda.amazonaws.com"
+					]
+				}
+			}
+		}
+	]
+}

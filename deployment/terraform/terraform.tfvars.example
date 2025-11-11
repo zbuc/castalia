@@ -2,7 +2,7 @@
 # cp terraform.tfvars.example terraform.tfvars
 
 # AWS Configuration
-aws_region = "us-east-1"
+aws_region = "us-east-2"
 
 # Project Configuration
 project_name = "castalia"
@@ -10,7 +10,7 @@ environment  = "production"
 
 # VPC Configuration
 vpc_cidr             = "10.0.0.0/16"
-availability_zones   = ["us-east-1a", "us-east-1b"]
+availability_zones   = ["us-east-2a", "us-east-2b"]
 public_subnet_cidrs  = ["10.0.1.0/24", "10.0.2.0/24"]
 private_subnet_cidrs = ["10.0.10.0/24", "10.0.11.0/24"]
 
@@ -26,7 +26,7 @@ max_capacity       = 3
 
 # ALB Configuration
 enable_https = false # Set to true if you have an ACM certificate
-# certificate_arn = "arn:aws:acm:us-east-1:123456789012:certificate/..." # Uncomment if enable_https = true
+# certificate_arn = "arn:aws:acm:us-east-2:123456789012:certificate/..." # Uncomment if enable_https = true
 
 # Inspector Sync Configuration
 sync_interval_seconds = 3600 # 1 hour

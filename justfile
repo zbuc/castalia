@@ -214,15 +214,16 @@ deploy-terraform:
     #!/usr/bin/env bash
     set -euo pipefail
     cd deployment/terraform
+    TERRAFORM_CMD="${TERRAFORM_CMD:-terraform}"
     echo "🚀 Deploying to AWS with Terraform..."
-    terraform plan
+    $TERRAFORM_CMD plan
     read -p "Apply changes? (y/n) " -n 1 -r
     echo
     if [[ $REPLY =~ ^[Yy]$ ]]; then
-        terraform apply
+        $TERRAFORM_CMD apply
         echo "✅ Deployment complete!"
         echo ""
-        terraform output alb_url
+        $TERRAFORM_CMD output alb_url
     fi
 
 # Build and push to ECR
@@ -231,15 +232,19 @@ push-ecr:
     set -euo pipefail
     cd deployment/terraform
 
-    ECR_URL=$(terraform output -raw ecr_repository_url)
-    REGION=$(terraform output -raw aws_region || echo "us-east-1")
+    # Use op plugin run if AWS_CMD is set, otherwise use aws directly
+    AWS_CMD="${AWS_CMD:-aws}"
+    TERRAFORM_CMD="${TERRAFORM_CMD:-terraform}"
+
+    ECR_URL=$($TERRAFORM_CMD output -raw ecr_repository_url)
+    REGION="us-east-2"  # Hardcoded to match your deployment
 
     echo "🔨 Building Docker image..."
     cd ../..
     docker build -t castalia .
 
     echo "🔐 Logging into ECR..."
-    aws ecr get-login-password --region $REGION | \
+    $AWS_CMD ecr get-login-password --region $REGION | \
         docker login --username AWS --password-stdin $ECR_URL
 
     echo "📤 Pushing to ECR..."
@@ -254,12 +259,15 @@ deploy-ecs:
     set -euo pipefail
     cd deployment/terraform
 
-    CLUSTER=$(terraform output -raw ecs_cluster_name)
-    SERVICE=$(terraform output -raw ecs_service_name)
-    REGION=$(terraform output -raw aws_region || echo "us-east-1")
+    AWS_CMD="${AWS_CMD:-aws}"
+    TERRAFORM_CMD="${TERRAFORM_CMD:-terraform}"
+
+    CLUSTER=$($TERRAFORM_CMD output -raw ecs_cluster_name)
+    SERVICE=$($TERRAFORM_CMD output -raw ecs_service_name)
+    REGION="us-east-2"
 
     echo "🔄 Updating ECS service..."
-    aws ecs update-service \
+    $AWS_CMD ecs update-service \
         --cluster $CLUSTER \
         --service $SERVICE \
         --force-new-deployment \
@@ -276,9 +284,11 @@ aws-logs:
     #!/usr/bin/env bash
     set -euo pipefail
     cd deployment/terraform
-    LOG_GROUP=$(terraform output -raw cloudwatch_log_group)
-    REGION=$(terraform output -raw aws_region || echo "us-east-1")
-    aws logs tail $LOG_GROUP --follow --region $REGION
+    AWS_CMD="${AWS_CMD:-aws}"
+    TERRAFORM_CMD="${TERRAFORM_CMD:-terraform}"
+    LOG_GROUP=$($TERRAFORM_CMD output -raw cloudwatch_log_group)
+    REGION="us-east-2"
+    $AWS_CMD logs tail $LOG_GROUP --follow --region $REGION
 
 # SSH into AWS ECS container
 aws-shell:
@@ -286,12 +296,15 @@ aws-shell:
     set -euo pipefail
     cd deployment/terraform
 
-    CLUSTER=$(terraform output -raw ecs_cluster_name)
-    SERVICE=$(terraform output -raw ecs_service_name)
-    REGION=$(terraform output -raw aws_region || echo "us-east-1")
+    AWS_CMD="${AWS_CMD:-aws}"
+    TERRAFORM_CMD="${TERRAFORM_CMD:-terraform}"
+
+    CLUSTER=$($TERRAFORM_CMD output -raw ecs_cluster_name)
+    SERVICE=$($TERRAFORM_CMD output -raw ecs_service_name)
+    REGION="us-east-2"
 
     echo "🔍 Finding running task..."
-    TASK_ARN=$(aws ecs list-tasks \
+    TASK_ARN=$($AWS_CMD ecs list-tasks \
         --cluster $CLUSTER \
         --service-name $SERVICE \
         --query 'taskArns[0]' \
@@ -304,7 +317,7 @@ aws-shell:
     fi
 
     echo "🐚 Opening shell in task..."
-    aws ecs execute-command \
+    $AWS_CMD ecs execute-command \
         --cluster $CLUSTER \
         --task $TASK_ARN \
         --container castalia-web \
@@ -318,12 +331,15 @@ aws-status:
     set -euo pipefail
     cd deployment/terraform
 
-    CLUSTER=$(terraform output -raw ecs_cluster_name)
-    SERVICE=$(terraform output -raw ecs_service_name)
-    REGION=$(terraform output -raw aws_region || echo "us-east-1")
+    AWS_CMD="${AWS_CMD:-aws}"
+    TERRAFORM_CMD="${TERRAFORM_CMD:-terraform}"
+
+    CLUSTER=$($TERRAFORM_CMD output -raw ecs_cluster_name)
+    SERVICE=$($TERRAFORM_CMD output -raw ecs_service_name)
+    REGION="us-east-2"
 
     echo "📊 ECS Service Status:"
-    aws ecs describe-services \
+    $AWS_CMD ecs describe-services \
         --cluster $CLUSTER \
         --services $SERVICE \
         --region $REGION \
@@ -336,6 +352,8 @@ destroy:
     set -euo pipefail
     cd deployment/terraform
 
+    TERRAFORM_CMD="${TERRAFORM_CMD:-terraform}"
+
     echo "⚠️  WARNING: This will destroy all AWS infrastructure!"
     echo "   This includes:"
     echo "   - ECS cluster and service"
@@ -346,7 +364,7 @@ destroy:
     read -p "Are you sure? Type 'destroy' to confirm: " CONFIRM
 
     if [ "$CONFIRM" = "destroy" ]; then
-        terraform destroy
+        $TERRAFORM_CMD destroy
         echo "✅ Infrastructure destroyed"
     else
         echo "❌ Cancelled"

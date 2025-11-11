@@ -18,14 +18,15 @@ This Terraform configuration deploys a serverless, cost-optimized architecture:
 
 ### Cost Comparison
 
-| Architecture | Monthly Cost | Use Case |
-|--------------|--------------|----------|
-| **Lambda (this)** | **$2-8** | Low traffic, sporadic usage |
-| ECS Fargate | $102 | Always-on, consistent traffic |
+| Architecture      | Monthly Cost | Use Case                      |
+| ----------------- | ------------ | ----------------------------- |
+| **Lambda (this)** | **$2-8**     | Low traffic, sporadic usage   |
+| ECS Fargate       | $102         | Always-on, consistent traffic |
 
 **Cost savings: 92-98% reduction**
 
 Key optimizations:
+
 - True scale-to-zero with Lambda
 - No NAT Gateway ($33/month savings) - uses VPC Endpoints instead
 - No ALB ($20/month savings) - uses API Gateway HTTP API
@@ -34,6 +35,7 @@ Key optimizations:
 ## Prerequisites
 
 1. **Terraform** >= 1.0
+
    ```bash
    # Install Terraform
    brew install terraform  # macOS
@@ -41,21 +43,244 @@ Key optimizations:
    ```
 
 2. **AWS CLI** configured
+
    ```bash
    aws configure
    ```
 
-3. **Docker** (for building Lambda images)
+3. **IAM Policies** for Terraform deployment (see below)
+
+4. **Docker** (for building Lambda images)
+
    ```bash
    docker --version
    ```
 
-4. **AWS Permissions**
-   - VPC, Lambda, API Gateway, EFS, ECR, IAM, CloudWatch
-   - Inspector2 (for findings API)
-   - EventBridge (for real-time sync)
+5. **AWS Permissions** - See IAM Setup section below
+
+## IAM Setup for Terraform Deployment
+
+AWS IAM policies have size limits (6,144 characters for managed policies). To handle the comprehensive permissions needed for Terraform, we split them into multiple managed policies and attach them to an **IAM role** that you assume for deployments.
+
+### Why Use a Role Instead of Direct User Permissions?
+
+**Security Benefits:**
+
+- ✅ **Temporary credentials** - Role sessions expire (1-12 hours), reducing credential exposure
+- ✅ **Audit trail** - Every role assumption is logged in CloudTrail
+- ✅ **MFA support** - Can require MFA for role assumption (optional)
+- ✅ **Principle of least privilege** - Elevated permissions only when actively deploying
+
+### Automated Setup (Recommended)
+
+Use the provided script to create the role and policies:
+
+```bash
+cd deployment/terraform
+
+# Make script executable
+chmod +x apply-policies.sh
+
+# Create role that your IAM user can assume
+./apply-policies.sh <your-iam-username>
+
+# Example:
+./apply-policies.sh castalia_dev
+
+# If using 1Password AWS wrapper:
+AWS_CMD="op plugin run -- aws" ./apply-policies.sh castalia_dev
+```
+
+This creates:
+
+1. **IAM Role**: `CastaliaTerraformDeployer` with trust policy allowing your user to assume it
+2. **4 Managed Policies** attached to the role:
+   - **CastaliaTerraformNetworking** - VPC, subnets, security groups, EFS
+   - **CastaliaTerraformCompute** - Lambda functions, ECR repositories
+   - **CastaliaTerraformIAM** - IAM roles and policies for Lambda execution
+   - **CastaliaTerraformApiLogging** - API Gateway, CloudWatch Logs, EventBridge
+
+### Using the Role for Deployment
+
+After setup, you need to assume the role to get elevated permissions for Terraform.
+
+**Note:** The Terraform provider in `main.tf` includes an `assume_role` block that automatically assumes the deployment role. This works with both standard AWS credentials and credential providers like 1Password.
+
+#### Option 1: AWS Profile with Role Assumption
+
+Add the role profile to your AWS config file (`~/.aws/config`):
+
+```ini
+[profile castalia-deployer]
+role_arn = arn:aws:iam::851725647446:role/CastaliaTerraformDeployer
+source_profile = default  # Your existing AWS profile
+region = us-east-2
+```
+
+**Verify it works:**
+
+```bash
+AWS_PROFILE=castalia-deployer aws sts get-caller-identity
+# Should show: arn:aws:sts::851725647446:assumed-role/CastaliaTerraformDeployer/...
+```
+
+**Use with Terraform:**
+
+```bash
+# Run terraform with the role
+AWS_PROFILE=castalia-deployer terraform plan
+AWS_PROFILE=castalia-deployer terraform apply
+
+# Or export it for your session
+export AWS_PROFILE=castalia-deployer
+terraform plan
+terraform apply
+unset AWS_PROFILE  # When done
+```
+
+#### Option 2: 1Password AWS Plugin
+
+If you use 1Password's AWS plugin for credential management, the Terraform provider's `assume_role` block handles role assumption automatically:
+
+```bash
+# No profile needed - just run through the plugin wrapper
+op plugin run -- terraform plan
+op plugin run -- terraform apply
+
+# The provider assumes the role using your base credentials
+# Verify you're using the role:
+op plugin run -- aws sts get-caller-identity
+# Should show: assumed-role/CastaliaTerraformDeployer
+```
+
+**Why this works:** The `assume_role` block in `main.tf` uses your base user credentials (injected by 1Password) to assume the deployment role automatically.
+
+#### Option 3: aws-vault
+
+If you prefer aws-vault for credential management:
+
+```bash
+# Configure aws-vault with the role
+aws-vault add castalia-deployer
+
+# Run terraform with the role
+aws-vault exec castalia-deployer -- terraform plan
+aws-vault exec castalia-deployer -- terraform apply
+```
+
+#### Option 4: Manual Role Assumption
+
+For one-off usage:
+
+```bash
+# Assume the role and get temporary credentials
+CREDS=$(aws sts assume-role \
+  --role-arn arn:aws:iam::851725647446:role/CastaliaTerraformDeployer \
+  --role-session-name terraform-deploy \
+  --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]' \
+  --output text)
+
+# Export the credentials
+export AWS_ACCESS_KEY_ID=$(echo $CREDS | awk '{print $1}')
+export AWS_SECRET_ACCESS_KEY=$(echo $CREDS | awk '{print $2}')
+export AWS_SESSION_TOKEN=$(echo $CREDS | awk '{print $3}')
+
+# Run terraform
+terraform apply
+
+# Clean up
+unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN
+```
+
+### Manual Setup
+
+If you prefer manual setup via AWS Console:
+
+1. **Create Policies** - IAM → Policies → Create Policy
+
+   - Copy content from: `policy-networking.json`, `policy-compute.json`, `policy-iam.json`, `policy-api-logging.json`
+   - Name them: `CastaliaTerraformNetworking`, `CastaliaTerraformCompute`, etc.
+
+2. **Create Role** - IAM → Roles → Create Role
+
+   - Trusted entity type: AWS account → This account
+   - Add the 4 policies created above
+   - Role name: `CastaliaTerraformDeployer`
+
+3. **Update Trust Policy** - Add your user to the trust policy:
+   ```json
+   {
+     "Version": "2012-10-17",
+     "Statement": [
+       {
+         "Effect": "Allow",
+         "Principal": {
+           "AWS": "arn:aws:iam::851725647446:user/your-username"
+         },
+         "Action": "sts:AssumeRole"
+       }
+     ]
+   }
+   ```
+
+### Cleanup
+
+To remove the role and all policies:
+
+```bash
+chmod +x cleanup-policies.sh
+./cleanup-policies.sh
+```
+
+### Security Features
+
+All policies follow AWS least-privilege best practices:
+
+- **ARN restrictions**: Resources scoped to `castalia-*` naming pattern
+- **Regional restriction**: EC2 resources limited to `us-east-2`
+- **Service-linked roles**: IAM CreateServiceLinkedRole restricted to EFS and Lambda services only
+- **No wildcards** except where AWS APIs require account-level permissions (e.g., List operations)
+- **Role-based access**: Temporary credentials with session expiration
+
+## Quick Reference
+
+**Always use the deployment role when running Terraform:**
+
+### With Standard AWS Credentials
+
+```bash
+# Set profile for your session
+export AWS_PROFILE=castalia-deployer
+
+# Verify you're using the role
+aws sts get-caller-identity
+# Should show: assumed-role/CastaliaTerraformDeployer
+
+# Run terraform commands
+terraform plan
+terraform apply
+terraform destroy
+```
+
+### With 1Password AWS Plugin
+
+The Terraform provider is configured to assume the role directly, so you don't need to set `AWS_PROFILE`:
+
+```bash
+# Run terraform through 1Password plugin
+op plugin run -- terraform plan
+op plugin run -- terraform apply
+op plugin run -- terraform destroy
+
+# Verify role assumption (should show assumed-role/CastaliaTerraformDeployer)
+op plugin run -- aws sts get-caller-identity
+```
+
+**Note:** The `assume_role` block in `main.tf` handles role assumption for you when using 1Password.
 
 ## Quick Start
+
+**Prerequisites:** Complete the [IAM Setup](#iam-setup-for-terraform-deployment) section above before proceeding.
 
 ### 1. Configure Variables
 
@@ -70,6 +295,7 @@ vim terraform.tfvars
 ```
 
 Key variables to set:
+
 - `aws_region` - Your AWS region
 - `web_image_uri` - Lambda web container image URI (from ECR)
 - `sync_image_uri` - Lambda sync container image URI (from ECR)
@@ -99,21 +325,36 @@ This downloads provider plugins and initializes modules.
 
 ### 4. Review Plan
 
+**Important:** Use the deployment role when running Terraform.
+
+**With AWS Profile:**
 ```bash
-terraform plan
+AWS_PROFILE=castalia-deployer terraform plan
+```
+
+**With 1Password:**
+```bash
+op plugin run -- terraform plan
 ```
 
 Review the resources that will be created (~30 resources).
 
 ### 5. Deploy Infrastructure
 
+**With AWS Profile:**
 ```bash
-terraform apply
+AWS_PROFILE=castalia-deployer terraform apply
+```
+
+**With 1Password:**
+```bash
+op plugin run -- terraform apply
 ```
 
 Type `yes` when prompted. Deployment takes ~3-5 minutes.
 
 **Save the outputs** - you'll need them for the next steps:
+
 - `ecr_repository_url`
 - `api_gateway_url`
 - `deployment_instructions`
@@ -200,6 +441,7 @@ Terraform state is stored locally in `terraform.tfstate`.
 ### S3 Backend (Recommended for Production)
 
 1. Create S3 bucket and DynamoDB table:
+
    ```bash
    aws s3 mb s3://your-terraform-state-bucket
 
@@ -211,11 +453,12 @@ Terraform state is stored locally in `terraform.tfstate`.
    ```
 
 2. Uncomment backend in `main.tf`:
+
    ```hcl
    backend "s3" {
      bucket         = "your-terraform-state-bucket"
      key            = "castalia/terraform.tfstate"
-     region         = "us-east-1"
+     region         = "us-east-2"
      encrypt        = true
      dynamodb_table = "terraform-state-lock"
    }
@@ -237,6 +480,7 @@ inspector_severity_filter = ["CRITICAL", "HIGH", "MEDIUM"]
 ```
 
 Automatically syncs new Inspector findings as they're published. Filters by:
+
 - Resource tag: `ComplianceEnvironment=prod` (hardcoded in EventBridge rule)
 - Severity levels (configurable)
 
@@ -261,6 +505,7 @@ sync_timeout = 300        # seconds (default)
 ```
 
 Adjust based on workload:
+
 - Higher memory = more CPU and faster execution
 - Web timeout: Time for Flask to respond
 - Sync timeout: Time to process Inspector findings
@@ -423,6 +668,7 @@ Type `yes` to confirm.
 **Expected behavior**: First request after inactivity takes 5-15 seconds.
 
 **Solutions**:
+
 1. Accept cold starts (cost-effective for low traffic)
 2. Increase memory (more CPU = faster cold starts)
 3. Use Lambda Provisioned Concurrency (adds cost)
@@ -430,12 +676,14 @@ Type `yes` to confirm.
 ### Issue: Lambda Timeout
 
 **Check logs**:
+
 ```bash
 aws logs tail /aws/lambda/$(terraform output -raw web_lambda_function_name) \
   --filter-pattern "Task timed out"
 ```
 
 **Solutions**:
+
 - Increase `web_timeout` or `sync_timeout` in terraform.tfvars
 - Optimize database queries
 - Increase memory (more CPU)
@@ -443,11 +691,13 @@ aws logs tail /aws/lambda/$(terraform output -raw web_lambda_function_name) \
 ### Issue: EFS Mount Failed
 
 **Common causes**:
+
 - Security groups blocking NFS (port 2049)
 - Lambda not in VPC
 - EFS mount targets not ready
 
 **Check**:
+
 ```bash
 # Verify Lambda VPC configuration
 aws lambda get-function-configuration \
@@ -462,12 +712,15 @@ aws efs describe-mount-targets \
 ### Issue: EventBridge Not Triggering Sync
 
 **Check**:
+
 1. EventBridge rule exists and is enabled
+
    ```bash
    aws events list-rules --name-prefix castalia-production
    ```
 
 2. Inspector findings have correct resource tag
+
    - Must have tag: `ComplianceEnvironment=prod`
 
 3. Severity matches filter (default: CRITICAL, HIGH, MEDIUM)
@@ -477,11 +730,13 @@ aws efs describe-mount-targets \
 ### Issue: API Gateway 502/504 Errors
 
 **Common causes**:
+
 - Lambda timeout (increase timeout)
 - Lambda out of memory (increase memory)
 - VPC connectivity issues
 
 **Check logs**:
+
 ```bash
 aws logs tail /aws/lambda/$(terraform output -raw web_lambda_function_name) --follow
 ```
@@ -489,6 +744,7 @@ aws logs tail /aws/lambda/$(terraform output -raw web_lambda_function_name) --fo
 ### Issue: Inspector Sync Failing
 
 **Check**:
+
 1. IAM role has `inspector2:ListFindings`, `inspector2:BatchGetFindings` permissions
 2. Inspector is enabled in AWS account
 3. CloudWatch logs for sync Lambda
@@ -497,17 +753,18 @@ aws logs tail /aws/lambda/$(terraform output -raw web_lambda_function_name) --fo
 
 Estimated monthly costs for Lambda deployment:
 
-| Resource | Configuration | Monthly Cost |
-|----------|--------------|--------------|
-| API Gateway | HTTP API, low traffic | ~$1 |
-| Lambda Web | 2GB, 100 invocations | <$1 (within free tier) |
-| Lambda Sync | 1GB, event-driven | <$1 (within free tier) |
-| VPC Endpoints | Inspector, Logs, ECR, S3 | ~$7 |
-| EFS | 1GB storage + access | ~$1 |
-| CloudWatch Logs | 1GB ingested, 30d retention | ~$1 |
-| **Total** | | **~$8-12/month** |
+| Resource        | Configuration               | Monthly Cost           |
+| --------------- | --------------------------- | ---------------------- |
+| API Gateway     | HTTP API, low traffic       | ~$1                    |
+| Lambda Web      | 2GB, 100 invocations        | <$1 (within free tier) |
+| Lambda Sync     | 1GB, event-driven           | <$1 (within free tier) |
+| VPC Endpoints   | Inspector, Logs, ECR, S3    | ~$7                    |
+| EFS             | 1GB storage + access        | ~$1                    |
+| CloudWatch Logs | 1GB ingested, 30d retention | ~$1                    |
+| **Total**       |                             | **~$8-12/month**       |
 
 **Free tier benefits** (first 12 months):
+
 - Lambda: 1M requests + 400k GB-seconds free/month
 - API Gateway: 1M requests free/month
 - Reduces cost to ~$2-8/month
@@ -515,12 +772,15 @@ Estimated monthly costs for Lambda deployment:
 ### Cost Optimization Tips
 
 1. **Adjust log retention**:
+
    - Set `log_retention_days = 7` (saves ~$0.50/month)
 
 2. **Disable VPC Flow Logs**:
+
    - Set `enable_flow_logs = false` (default)
 
 3. **Reduce Lambda memory**:
+
    - Test with lower memory settings
    - **Tradeoff**: Slower execution, longer cold starts
 
@@ -531,6 +791,7 @@ Estimated monthly costs for Lambda deployment:
 ## Security Best Practices
 
 ✅ **Implemented**:
+
 - Lambda functions in private subnets
 - Encrypted EFS (at rest and in transit)
 - Least-privilege IAM roles
@@ -540,6 +801,7 @@ Estimated monthly costs for Lambda deployment:
 - EventBridge resource tag filtering
 
 🔒 **Additional Recommendations**:
+
 1. Enable GuardDuty for threat detection
 2. Use AWS WAF on API Gateway
 3. Enable CloudTrail for audit logging
@@ -571,7 +833,7 @@ jobs:
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: us-east-1
+          aws-region: us-east-2
 
       - name: Login to ECR
         id: login-ecr
@@ -623,6 +885,7 @@ python -m flask --app web.triage_ui run
 If migrating from the old ECS architecture:
 
 1. **Export database**:
+
    ```bash
    # From ECS container
    sqlite3 /app/output/triage.db ".backup /tmp/backup.db"
@@ -631,6 +894,7 @@ If migrating from the old ECS architecture:
 2. **Deploy Lambda infrastructure** (this guide)
 
 3. **Import database** to EFS:
+
    ```bash
    # Mount EFS locally or use Lambda function to upload
    ```
@@ -644,6 +908,7 @@ If migrating from the old ECS architecture:
 ## Support
 
 For issues:
+
 1. Check [COST_OPTIMIZATION_ANALYSIS.md](../../COST_OPTIMIZATION_ANALYSIS.md) for architecture details
 2. Review CloudWatch logs
 3. Verify IAM permissions

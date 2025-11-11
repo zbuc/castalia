@@ -97,15 +97,6 @@ resource "aws_security_group" "lambda" {
   description = "Security group for Lambda functions"
   vpc_id      = var.vpc_id
 
-  # Egress to EFS
-  egress {
-    description     = "EFS mount"
-    from_port       = 2049
-    to_port         = 2049
-    protocol        = "tcp"
-    security_groups = [var.efs_security_group_id]
-  }
-
   # Egress to internet (for AWS API calls)
   egress {
     description = "HTTPS to AWS APIs"
@@ -127,4 +118,15 @@ resource "aws_security_group" "lambda" {
   tags = {
     Name = "${var.project_name}-${var.environment}-lambda-sg"
   }
+}
+
+# Separate rule for EFS egress (breaks circular dependency)
+resource "aws_security_group_rule" "lambda_to_efs" {
+  type                     = "egress"
+  from_port                = 2049
+  to_port                  = 2049
+  protocol                 = "tcp"
+  security_group_id        = aws_security_group.lambda.id
+  source_security_group_id = var.efs_security_group_id
+  description              = "EFS mount"
 }

@@ -21,14 +21,6 @@ resource "aws_security_group" "efs" {
   description = "Security group for EFS mount targets"
   vpc_id      = var.vpc_id
 
-  ingress {
-    description     = "NFS from Lambda"
-    from_port       = 2049
-    to_port         = 2049
-    protocol        = "tcp"
-    security_groups = [var.lambda_security_group_id]
-  }
-
   egress {
     description = "Allow all outbound"
     from_port   = 0
@@ -40,6 +32,17 @@ resource "aws_security_group" "efs" {
   tags = {
     Name = "${var.project_name}-${var.environment}-efs-sg"
   }
+}
+
+# Separate rule for Lambda ingress (breaks circular dependency)
+resource "aws_security_group_rule" "efs_from_lambda" {
+  type                     = "ingress"
+  from_port                = 2049
+  to_port                  = 2049
+  protocol                 = "tcp"
+  security_group_id        = aws_security_group.efs.id
+  source_security_group_id = var.lambda_security_group_id
+  description              = "NFS from Lambda"
 }
 
 # EFS Mount Targets (one per private subnet)

@@ -17,22 +17,22 @@ output "api_gateway_url" {
 
 output "web_lambda_function_name" {
   description = "Web Lambda function name"
-  value       = module.lambda.web_lambda_function_name
+  value       = module.lambda.web_function_name
 }
 
 output "sync_lambda_function_name" {
   description = "Sync Lambda function name"
-  value       = module.lambda.sync_lambda_function_name
+  value       = module.lambda.sync_function_name
 }
 
 output "web_lambda_arn" {
   description = "Web Lambda function ARN"
-  value       = module.lambda.web_lambda_arn
+  value       = module.lambda.web_function_arn
 }
 
 output "sync_lambda_arn" {
   description = "Sync Lambda function ARN"
-  value       = module.lambda.sync_lambda_arn
+  value       = module.lambda.sync_function_arn
 }
 
 # ECR Outputs
@@ -94,12 +94,12 @@ output "deployment_instructions" {
 
     ## 6. Update Lambda functions
     aws lambda update-function-code \
-      --function-name ${module.lambda.web_lambda_function_name} \
+      --function-name ${module.lambda.web_function_name} \
       --image-uri ${module.lambda.ecr_repository_url}:web-latest \
       --region ${var.aws_region}
 
     aws lambda update-function-code \
-      --function-name ${module.lambda.sync_lambda_function_name} \
+      --function-name ${module.lambda.sync_function_name} \
       --image-uri ${module.lambda.ecr_repository_url}:sync-latest \
       --region ${var.aws_region}
   EOT
@@ -118,7 +118,7 @@ output "access_instructions" {
 
     Invoke sync Lambda manually:
       aws lambda invoke \
-        --function-name ${module.lambda.sync_lambda_function_name} \
+        --function-name ${module.lambda.sync_function_name} \
         --payload '{"source":"aws.events","detail-type":"Scheduled Event"}' \
         --region ${var.aws_region} \
         response.json

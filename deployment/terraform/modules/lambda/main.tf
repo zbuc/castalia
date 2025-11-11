@@ -23,6 +23,28 @@ resource "aws_ecr_repository" "main" {
   }
 }
 
+# ECR Repository Policy to allow Lambda to pull images
+resource "aws_ecr_repository_policy" "main" {
+  repository = aws_ecr_repository.main.name
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "LambdaECRImageRetrievalPolicy"
+        Effect = "Allow"
+        Principal = {
+          Service = "lambda.amazonaws.com"
+        }
+        Action = [
+          "ecr:BatchGetImage",
+          "ecr:GetDownloadUrlForLayer"
+        ]
+      }
+    ]
+  })
+}
+
 # ECR Lifecycle Policy
 resource "aws_ecr_lifecycle_policy" "main" {
   repository = aws_ecr_repository.main.name
@@ -77,9 +99,8 @@ resource "aws_lambda_function" "web" {
 
   environment {
     variables = {
-      DB_PATH    = "/mnt/efs/triage.db"
-      AWS_REGION = data.aws_region.current.name
-      FLASK_ENV  = var.environment
+      DB_PATH   = "/mnt/efs/triage.db"
+      FLASK_ENV = var.environment
     }
   }
 
@@ -122,7 +143,6 @@ resource "aws_lambda_function" "sync" {
   environment {
     variables = {
       DB_PATH           = "/mnt/efs/triage.db"
-      AWS_REGION        = data.aws_region.current.name
       SYNC_DAYS_BACK    = var.sync_days_back
       PUSH_SUPPRESSIONS = var.push_suppressions ? "true" : "false"
     }

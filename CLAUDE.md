@@ -88,6 +88,8 @@ just backup-db
 
 ### AWS Deployment
 
+**With standard AWS credentials:**
+
 ```bash
 # Deploy infrastructure with Terraform (recommended)
 just deploy-terraform
@@ -110,6 +112,30 @@ just aws-status
 # Shell into running ECS container
 just aws-shell
 ```
+
+**With 1Password AWS plugin:**
+
+All `just` commands support 1Password. Set environment variables before running:
+
+```bash
+# Set wrappers for AWS and Terraform commands
+export AWS_CMD="op plugin run -- aws"
+export TERRAFORM_CMD="op plugin run -- terraform"
+
+# Now run any just command
+just push-ecr
+just deploy-terraform
+just aws-logs
+```
+
+**Or run just through op plugin wrapper:**
+
+```bash
+op plugin run -- just push-ecr
+op plugin run -- just deploy-terraform
+```
+
+The justfile recipes automatically use `$AWS_CMD` and `$TERRAFORM_CMD` if set, otherwise default to standard `aws` and `terraform` commands.
 
 ## Architecture
 
