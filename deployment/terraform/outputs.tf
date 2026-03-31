@@ -52,6 +52,16 @@ output "efs_access_point_id" {
   value       = module.efs.access_point_id
 }
 
+output "efs_backup_vault" {
+  description = "AWS Backup vault name for EFS backups"
+  value       = module.efs.backup_vault_name
+}
+
+output "efs_backup_plan_id" {
+  description = "AWS Backup plan ID"
+  value       = module.efs.backup_plan_id
+}
+
 # IAM Outputs
 output "lambda_execution_role_arn" {
   description = "ARN of the Lambda execution role"

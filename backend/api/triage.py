@@ -42,25 +42,68 @@ def get_current_user_email(request: Request) -> str:
 @router.get("/next-finding", response_model=Finding | None)
 async def get_next_finding(skip: bool = False):
     """Get the next untriaged finding."""
+    import json
+
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = dict_factory
     c = conn.cursor()
 
-    # Get highest-priority untriaged finding
-    c.execute("""
-        SELECT f.*
-        FROM findings f
-        LEFT JOIN triage_decisions td ON f.id = td.finding_id
-        WHERE td.finding_id IS NULL
-        ORDER BY f.inspector_score DESC
-        LIMIT 1
-    """)
+    if skip:
+        # Random selection when skipping to avoid showing the same finding
+        c.execute("""
+            SELECT f.*
+            FROM findings f
+            LEFT JOIN triage_decisions td ON f.id = td.finding_id
+            WHERE td.finding_id IS NULL
+            ORDER BY RANDOM()
+            LIMIT 1
+        """)
+    else:
+        # Get highest-priority untriaged finding (prioritize non-rule findings)
+        c.execute("""
+            SELECT f.*
+            FROM findings f
+            LEFT JOIN triage_decisions td ON f.id = td.finding_id
+            WHERE td.finding_id IS NULL
+            ORDER BY
+                CASE
+                    WHEN f.rule_decision IS NULL THEN 0
+                    ELSE 1
+                END,
+                f.inspector_score DESC
+            LIMIT 1
+        """)
 
     finding = c.fetchone()
     conn.close()
 
     if not finding:
         return None
+
+    # Enrich finding with parsed JSON fields
+    if finding.get('resource_tags'):
+        try:
+            tags = json.loads(finding.get('resource_tags', '{}'))
+            finding['resource_tags_parsed'] = tags
+        except (json.JSONDecodeError, TypeError):
+            finding['resource_tags_parsed'] = {}
+
+    if finding.get('cvss_adjustments'):
+        try:
+            adjustments = json.loads(finding.get('cvss_adjustments', '[]'))
+            finding['cvss_adjustments_parsed'] = adjustments
+            # Create summary
+            summary = '; '.join([adj.get('reason', '') for adj in adjustments if adj.get('reason')])
+            finding['cvss_adjustments_summary'] = summary
+        except (json.JSONDecodeError, TypeError):
+            finding['cvss_adjustments_parsed'] = []
+            finding['cvss_adjustments_summary'] = ''
+
+    if finding.get('image_tags'):
+        try:
+            finding['image_tags_parsed'] = json.loads(finding.get('image_tags', '[]'))
+        except (json.JSONDecodeError, TypeError):
+            finding['image_tags_parsed'] = []
 
     return Finding(**finding)
 

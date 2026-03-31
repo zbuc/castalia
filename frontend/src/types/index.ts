@@ -22,6 +22,19 @@ export interface Finding {
   status?: string;
   first_seen?: string;
   last_seen?: string;
+  // AWS Inspector metadata (NOT arbitrary tags)
+  resource_name?: string;  // Derived from Name tag OR function name
+  platform?: string;  // AWS platform/runtime info
+  image_id?: string;  // AMI ID or container image hash
+  has_public_ip?: boolean;  // Network exposure
+  repository_name?: string;  // ECR repository
+  // Generic tags (completely arbitrary, user-defined)
+  resource_tags?: string; // JSON string of all tags
+  resource_tags_parsed?: Record<string, string>;  // Parsed tags dictionary
+  // CVSS adjustments from AWS Inspector
+  cvss_adjustments?: string; // JSON string
+  cvss_adjustments_parsed?: any[];
+  cvss_adjustments_summary?: string;
 }
 
 export interface FindingWithDecision extends Finding {

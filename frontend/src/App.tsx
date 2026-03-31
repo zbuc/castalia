@@ -12,6 +12,7 @@ import { FindingsPage } from './pages/FindingsPage';
 import { StatsPage } from './pages/StatsPage';
 import { RuleRecommendationsPage } from './pages/RuleRecommendationsPage';
 import { PreTriageStatsPage } from './pages/PreTriageStatsPage';
+import { LogPanel } from './components/LogPanel';
 import './styles/global.css';
 
 // Create a client
@@ -104,6 +105,8 @@ function App() {
               <a href="/triage" style={{ color: '#4ec9b0' }}>Go to Triage</a>
             </div>} />
           </Routes>
+          {/* Global LogPanel - persists across all routes */}
+          <LogPanel />
         </AuthProvider>
       </BrowserRouter>
     </QueryClientProvider>

@@ -26,6 +26,26 @@
 			]
 		},
 		{
+			"Sid": "IAMDeployerRoleInspection",
+			"Effect": "Allow",
+			"Action": [
+				"iam:GetRole",
+				"iam:ListAttachedRolePolicies",
+				"iam:ListRolePolicies"
+			],
+			"Resource": "arn:aws:iam::851725647446:role/CastaliaTerraformDeployer"
+		},
+		{
+			"Sid": "IAMSelfInspection",
+			"Effect": "Allow",
+			"Action": [
+				"iam:GetUser",
+				"iam:ListAttachedUserPolicies",
+				"iam:ListUserPolicies"
+			],
+			"Resource": "arn:aws:iam::851725647446:user/${aws:username}"
+		},
+		{
 			"Sid": "IAMServiceLinkedRole",
 			"Effect": "Allow",
 			"Action": "iam:CreateServiceLinkedRole",
@@ -34,7 +54,9 @@
 				"StringLike": {
 					"iam:AWSServiceName": [
 						"efs.amazonaws.com",
-						"lambda.amazonaws.com"
+						"lambda.amazonaws.com",
+						"backup.amazonaws.com",
+						"mrk.kms.amazonaws.com"
 					]
 				}
 			}

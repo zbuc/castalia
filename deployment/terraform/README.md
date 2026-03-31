@@ -519,6 +519,95 @@ enable_flow_logs = true
 
 Enable for security monitoring and compliance (adds ~$5/month).
 
+### VPC Endpoint Cost Monitoring
+
+Enable CloudWatch alarms and SNS notifications to monitor VPC endpoint data transfer costs:
+
+```hcl
+# terraform.tfvars
+enable_cost_monitoring    = true                      # Enable CloudWatch alarms
+cost_alert_email          = "your-email@example.com"  # Email for cost alerts
+daily_data_threshold_gb   = 50                        # Alert if >50GB/day (~$0.50/day)
+per_endpoint_threshold_gb = 20                        # Alert if any endpoint >20GB/day
+monthly_cost_threshold    = 40                        # Alert if estimated monthly cost >$40
+create_cost_dashboard     = true                      # Create visualization dashboard
+```
+
+**What This Monitors:**
+
+The monitoring module creates 4 CloudWatch alarms:
+
+1. **High Daily Data Transfer** (Warning)
+   - Triggers when total VPC endpoint data transfer exceeds `daily_data_threshold_gb` per day
+   - Example: 50 GB/day ≈ $0.50/day data transfer cost
+
+2. **Critical Daily Data Transfer**
+   - Triggers at 2x the warning threshold
+   - Example: 100 GB/day ≈ $1.00/day data transfer cost
+
+3. **Per-Endpoint Monitoring**
+   - Individual alarms for each VPC endpoint
+   - Helps identify which service is causing high data transfer
+   - Monitors: Inspector, CloudWatch Logs, ECR API, ECR DKR, S3
+
+4. **Estimated Monthly Cost**
+   - Calculates total monthly cost: (data transfer × $0.01/GB × 30 days) + (endpoint hourly fees)
+   - Example: $40/month = ~$28.80 in endpoint fees + ~$11.20 in data transfer
+
+**Email Notifications:**
+
+After applying Terraform, you'll receive a confirmation email from AWS SNS. **You must confirm the subscription** to receive alerts.
+
+**CloudWatch Dashboard:**
+
+When `create_cost_dashboard = true`, a dashboard is created showing:
+- VPC endpoint data transfer trends (last 7 days)
+- Estimated daily cost
+- Projected monthly cost with budget threshold line
+- Alarm status
+
+Access at: CloudWatch Console → Dashboards → `castalia-production-vpc-endpoint-costs`
+
+**Viewing Alarms:**
+
+```bash
+# List all cost monitoring alarms
+aws cloudwatch describe-alarms \
+  --alarm-name-prefix castalia-production-vpc \
+  --query 'MetricAlarms[*].[AlarmName,StateValue,Threshold]' \
+  --output table
+
+# Get current VPC endpoint data transfer (last 24 hours)
+aws cloudwatch get-metric-statistics \
+  --namespace AWS/PrivateLink \
+  --metric-name BytesProcessed \
+  --dimensions Name=ServiceName,Value=com.amazonaws.us-east-2.inspector2 \
+  --start-time $(date -u -v-1d +%Y-%m-%dT%H:%M:%S) \
+  --end-time $(date -u +%Y-%m-%dT%H:%M:%S) \
+  --period 86400 \
+  --statistics Sum
+```
+
+**Why Monitor VPC Endpoint Costs?**
+
+VPC endpoints charge for:
+- **Hourly fees**: $0.01/hour per Interface endpoint (~$7.20/month each)
+- **Data transfer**: $0.01/GB processed
+
+With 4 Interface endpoints, baseline cost is ~$28.80/month. Data transfer costs vary by usage:
+- Low traffic (<10 GB/day): +$3/month
+- Medium traffic (50 GB/day): +$15/month
+- High traffic (100 GB/day): +$30/month
+
+Monitoring prevents unexpected bills from excessive data transfer.
+
+**Disabling Monitoring:**
+
+```hcl
+# terraform.tfvars
+enable_cost_monitoring = false  # Removes alarms and dashboard
+```
+
 ## Common Operations
 
 ### View Logs
@@ -643,6 +732,271 @@ terraform apply
 2. Add default to `terraform.tfvars.example`
 3. Update your `terraform.tfvars`
 4. Run `terraform plan` and `terraform apply`
+
+## Backup and Disaster Recovery
+
+### Overview
+
+The EFS filesystem (containing your SQLite database) is automatically backed up using **AWS Backup**:
+
+- **Frequency**: Daily at 5 AM UTC
+- **Retention**: Configurable (default: 35 days)
+- **Type**: Incremental backups (first full, then only changes)
+- **Cost**: ~$0.05/GB-month (very cost-effective)
+
+### Configuration
+
+Enable/disable backups in `terraform.tfvars`:
+
+```hcl
+# Backup Configuration
+enable_efs_backups    = true  # Enable AWS Backup for EFS
+backup_retention_days = 35    # How long to keep backups
+```
+
+**Retention options:**
+- `7` - One week (minimum recommended)
+- `35` - Default (35 days ~5 weeks)
+- `90` - Three months (compliance standard)
+- `365` - One year (regulatory requirements)
+
+**Cost impact:**
+- 1 GB database: ~$0.05/month for 35 days retention
+- 10 GB database: ~$0.50/month for 35 days retention
+
+### Monitoring Backups
+
+#### Check Backup Status
+
+```bash
+# Get backup vault name
+BACKUP_VAULT=$(terraform output -raw efs_backup_vault)
+
+# View backup vault details
+aws backup describe-backup-vault \
+  --backup-vault-name $BACKUP_VAULT
+
+# List all recovery points (backups)
+aws backup list-recovery-points-by-backup-vault \
+  --backup-vault-name $BACKUP_VAULT \
+  --output table
+```
+
+#### View Recent Backup Jobs
+
+```bash
+# List backup jobs (last 30 days)
+aws backup list-backup-jobs \
+  --by-backup-vault-name $BACKUP_VAULT \
+  --by-created-after $(date -u -v-30d +%Y-%m-%dT%H:%M:%S) \
+  --output table
+
+# Check if today's backup succeeded
+aws backup list-backup-jobs \
+  --by-backup-vault-name $BACKUP_VAULT \
+  --by-state COMPLETED \
+  --max-results 5 \
+  --query 'BackupJobs[0].{CompletionDate:CompletionDate,BackupSize:BackupSizeInBytes,Status:State}'
+```
+
+#### Set Up Backup Alerts (Recommended)
+
+Create CloudWatch alarms for failed backups:
+
+```bash
+# Get backup plan ID
+BACKUP_PLAN_ID=$(terraform output -raw efs_backup_plan_id)
+
+# Create SNS topic for alerts
+TOPIC_ARN=$(aws sns create-topic \
+  --name castalia-backup-alerts \
+  --query 'TopicArn' \
+  --output text)
+
+# Subscribe your email
+aws sns subscribe \
+  --topic-arn $TOPIC_ARN \
+  --protocol email \
+  --notification-endpoint your-email@example.com
+
+# Create CloudWatch alarm for failed backups
+aws cloudwatch put-metric-alarm \
+  --alarm-name castalia-backup-failures \
+  --alarm-description "Alert on EFS backup failures" \
+  --namespace AWS/Backup \
+  --metric-name NumberOfBackupJobsFailed \
+  --dimensions Name=BackupVaultName,Value=$BACKUP_VAULT \
+  --statistic Sum \
+  --period 86400 \
+  --evaluation-periods 1 \
+  --threshold 1 \
+  --comparison-operator GreaterThanOrEqualToThreshold \
+  --alarm-actions $TOPIC_ARN
+```
+
+### Restoring from Backup
+
+#### Scenario 1: Restore to Existing EFS (In-Place Recovery)
+
+Use this when your EFS is corrupted but infrastructure is intact.
+
+```bash
+# 1. List available recovery points
+BACKUP_VAULT=$(terraform output -raw efs_backup_vault)
+EFS_ID=$(terraform output -raw efs_file_system_id)
+
+aws backup list-recovery-points-by-backup-vault \
+  --backup-vault-name $BACKUP_VAULT \
+  --by-resource-arn "arn:aws:elasticfilesystem:us-east-2:851725647446:file-system/$EFS_ID" \
+  --output table
+
+# 2. Note the RecoveryPointArn from desired backup
+
+# 3. Start restore job (overwrites existing EFS)
+# WARNING: This will replace current data!
+aws backup start-restore-job \
+  --recovery-point-arn <recovery-point-arn-from-step-1> \
+  --metadata file-system-id=$EFS_ID,newFileSystem=false \
+  --iam-role-arn $(aws iam get-role --role-name castalia-production-backup-role --query 'Role.Arn' --output text) \
+  --resource-type EFS
+
+# 4. Monitor restore progress
+RESTORE_JOB_ID=<job-id-from-step-3>
+aws backup describe-restore-job --restore-job-id $RESTORE_JOB_ID
+
+# 5. Wait for completion, then verify data
+# Lambda functions will automatically use restored data
+```
+
+#### Scenario 2: Restore to New EFS (New Deployment)
+
+Use this for disaster recovery or migrating to a new region/account.
+
+```bash
+# 1. List available recovery points
+BACKUP_VAULT=$(terraform output -raw efs_backup_vault)
+aws backup list-recovery-points-by-backup-vault \
+  --backup-vault-name $BACKUP_VAULT \
+  --output table
+
+# 2. Start restore job to create new EFS
+aws backup start-restore-job \
+  --recovery-point-arn <recovery-point-arn> \
+  --metadata file-system-id=fs-new,newFileSystem=true,Encrypted=true,PerformanceMode=generalPurpose \
+  --iam-role-arn $(aws iam get-role --role-name castalia-production-backup-role --query 'Role.Arn' --output text) \
+  --resource-type EFS
+
+# 3. Get new EFS ID from restore job
+RESTORE_JOB_ID=<job-id-from-step-2>
+NEW_EFS_ID=$(aws backup describe-restore-job \
+  --restore-job-id $RESTORE_JOB_ID \
+  --query 'CreatedResourceArn' \
+  --output text | cut -d'/' -f2)
+
+# 4. Update Terraform to use new EFS (manual process)
+# This requires modifying the EFS module to import existing EFS
+# Or manually update Lambda configuration
+
+# 5. Verify Lambda functions connect to restored EFS
+aws lambda get-function-configuration \
+  --function-name $(terraform output -raw web_lambda_function_name) \
+  --query 'FileSystemConfigs'
+```
+
+#### Scenario 3: Point-in-Time Recovery (Specific Date/Time)
+
+```bash
+# 1. Find recovery point closest to desired time
+BACKUP_VAULT=$(terraform output -raw efs_backup_vault)
+
+aws backup list-recovery-points-by-backup-vault \
+  --backup-vault-name $BACKUP_VAULT \
+  --by-created-after 2025-01-01T00:00:00Z \
+  --by-created-before 2025-01-15T23:59:59Z \
+  --output table
+
+# 2. Follow Scenario 1 or 2 with the selected recovery point
+```
+
+### Testing Your Backups
+
+**Best practice**: Test backups quarterly to ensure recovery works.
+
+```bash
+# 1. Create test recovery to verify backup integrity
+# 2. Deploy test environment with restored data
+# 3. Verify application functionality
+# 4. Delete test resources
+
+# Quick test script:
+#!/bin/bash
+BACKUP_VAULT=$(terraform output -raw efs_backup_vault)
+LATEST_BACKUP=$(aws backup list-recovery-points-by-backup-vault \
+  --backup-vault-name $BACKUP_VAULT \
+  --max-results 1 \
+  --query 'RecoveryPoints[0].RecoveryPointArn' \
+  --output text)
+
+echo "Latest backup: $LATEST_BACKUP"
+echo "Backup is $(aws backup describe-recovery-point --backup-vault-name $BACKUP_VAULT --recovery-point-arn $LATEST_BACKUP --query 'Status' --output text)"
+
+# Test restore to new EFS (dry run)
+aws backup start-restore-job \
+  --recovery-point-arn $LATEST_BACKUP \
+  --metadata file-system-id=fs-test,newFileSystem=true,Encrypted=true \
+  --iam-role-arn $(aws iam get-role --role-name castalia-production-backup-role --query 'Role.Arn' --output text) \
+  --resource-type EFS
+
+# Remember to delete test EFS after validation!
+```
+
+### Backup Best Practices
+
+1. **Monitor backup jobs**: Set up CloudWatch alarms for failures
+2. **Test restores quarterly**: Verify backups are restorable
+3. **Document recovery procedures**: Keep this guide accessible
+4. **Retain backups appropriately**:
+   - Development: 7 days minimum
+   - Production: 35+ days recommended
+   - Compliance: 90-365 days as required
+5. **Consider cross-region backups** for disaster recovery:
+   ```bash
+   # Copy backup to another region
+   aws backup start-copy-job \
+     --source-backup-vault-name $BACKUP_VAULT \
+     --source-recovery-point-arn <recovery-point-arn> \
+     --destination-backup-vault-arn arn:aws:backup:us-west-2:851725647446:backup-vault:castalia-dr \
+     --iam-role-arn <backup-role-arn>
+   ```
+
+### Backup Costs
+
+| Database Size | Daily Backup | 35-Day Retention | 90-Day Retention |
+|---------------|--------------|------------------|------------------|
+| 1 GB          | ~$0.002/day  | ~$0.05/month     | ~$0.14/month     |
+| 10 GB         | ~$0.02/day   | ~$0.50/month     | ~$1.40/month     |
+| 100 GB        | ~$0.20/day   | ~$5.00/month     | ~$14.00/month    |
+
+**Calculation**:
+- Backup storage: $0.05/GB-month
+- Incremental backups reduce costs significantly after first full backup
+- Restore jobs: Free (no data transfer charges within same region)
+
+### Manual Database Export (Alternative)
+
+For additional safety, you can export the SQLite database manually:
+
+```bash
+# Using just commands (local development)
+just backup-db  # Creates output/triage-backup-<timestamp>.db
+
+# From Lambda (via API endpoint or direct file access)
+# Add this to your application or run via Lambda console:
+aws lambda invoke \
+  --function-name $(terraform output -raw web_lambda_function_name) \
+  --payload '{"action": "backup_database"}' \
+  response.json
+```
 
 ## Destroy Infrastructure
 

@@ -279,9 +279,9 @@ async def link_to_ticket(request: LinkTicketRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.get("/status/{finding_id}")
+@router.get("/status")
 async def get_ticket_status(finding_id: str):
-    """Get ticket status for a finding."""
+    """Get ticket status for a finding. Uses query param to avoid issues with slashes in ARNs."""
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = dict_factory
     c = conn.cursor()

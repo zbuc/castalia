@@ -6,13 +6,14 @@ that don't match rule-based patterns.
 """
 
 import json
+import os
 import boto3
 from typing import Dict, Any
 
 # Initialize Bedrock client
 bedrock_runtime = boto3.client(
     service_name='bedrock-runtime',
-    region_name='us-east-1'  # TODO: Make configurable
+    region_name=os.environ.get('AWS_BEDROCK_REGION', 'us-east-1')
 )
 
 TRIAGE_PROMPT = """You are a security analyst reviewing AWS Inspector vulnerability findings.

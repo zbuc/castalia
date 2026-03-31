@@ -23,6 +23,9 @@ services:
       - LOCAL_DEV=true
       - USE_SAMPLE_DATA=${USE_SAMPLE_DATA:-true}
 
+    # Override CMD for local development to use Flask dev server instead of Gunicorn
+    command: ["python", "-m", "flask", "run", "--host=0.0.0.0", "--port=6500"]
+
     volumes:
       # Persist database and output
       - ./output:/app/output

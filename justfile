@@ -102,10 +102,15 @@ down:
 logs:
     docker compose logs -f
 
-# Build Docker image
+# Build Docker image (for local use)
 build:
     @echo "🔨 Building Docker image..."
     docker build -t castalia .
+
+# Build Docker image for Lambda (x86_64)
+build-lambda:
+    @echo "🔨 Building Docker image for Lambda (x86_64/amd64)..."
+    docker build --platform linux/amd64 -t castalia .
 
 # Run tests
 test:
@@ -209,7 +214,9 @@ backup-db:
         exit 1
     fi
 
-# Deploy to AWS (Terraform)
+# Deploy infrastructure with Terraform (Lambda-based deployment)
+# Note: There's also a legacy ECS deployment option in deployment/ecs/
+# The commands below are for the Lambda deployment (deployment/terraform/)
 deploy-terraform:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -239,9 +246,9 @@ push-ecr:
     ECR_URL=$($TERRAFORM_CMD output -raw ecr_repository_url)
     REGION="us-east-2"  # Hardcoded to match your deployment
 
-    echo "🔨 Building Docker image..."
+    echo "🔨 Building Docker image for Lambda (x86_64/amd64)..."
     cd ../..
-    docker build -t castalia .
+    docker build --platform linux/amd64 -t castalia .
 
     echo "🔐 Logging into ECR..."
     $AWS_CMD ecr get-login-password --region $REGION | \
@@ -253,8 +260,10 @@ push-ecr:
 
     echo "✅ Image pushed to $ECR_URL:latest"
 
-# Update ECS service with new image
-deploy-ecs:
+# Update Lambda functions with new image
+# Note: This is for the Lambda deployment (deployment/terraform/)
+# For the ECS deployment option (deployment/ecs/), see that directory's scripts
+deploy-lambda:
     #!/usr/bin/env bash
     set -euo pipefail
     cd deployment/terraform
@@ -262,70 +271,56 @@ deploy-ecs:
     AWS_CMD="${AWS_CMD:-aws}"
     TERRAFORM_CMD="${TERRAFORM_CMD:-terraform}"
 
-    CLUSTER=$($TERRAFORM_CMD output -raw ecs_cluster_name)
-    SERVICE=$($TERRAFORM_CMD output -raw ecs_service_name)
+    ECR_URL=$($TERRAFORM_CMD output -raw ecr_repository_url)
+    WEB_FUNCTION=$($TERRAFORM_CMD output -raw web_lambda_function_name)
+    SYNC_FUNCTION=$($TERRAFORM_CMD output -raw sync_lambda_function_name)
     REGION="us-east-2"
 
-    echo "🔄 Updating ECS service..."
-    $AWS_CMD ecs update-service \
-        --cluster $CLUSTER \
-        --service $SERVICE \
-        --force-new-deployment \
+    echo "🔄 Updating Lambda functions with new image..."
+
+    echo "   Updating web function..."
+    $AWS_CMD lambda update-function-code \
+        --function-name $WEB_FUNCTION \
+        --image-uri $ECR_URL:latest \
         --region $REGION
 
-    echo "✅ ECS service updated. Deployment in progress..."
+    echo "   Updating sync function..."
+    $AWS_CMD lambda update-function-code \
+        --function-name $SYNC_FUNCTION \
+        --image-uri $ECR_URL:latest \
+        --region $REGION
+
+    echo "✅ Lambda functions updated. Deployment complete!"
     echo "   Monitor: just aws-logs"
 
 # Full deployment (build + push + deploy)
-deploy: push-ecr deploy-ecs
+deploy: push-ecr deploy-lambda
 
-# View AWS CloudWatch logs
+# View AWS CloudWatch logs (web Lambda)
 aws-logs:
     #!/usr/bin/env bash
     set -euo pipefail
     cd deployment/terraform
     AWS_CMD="${AWS_CMD:-aws}"
     TERRAFORM_CMD="${TERRAFORM_CMD:-terraform}"
-    LOG_GROUP=$($TERRAFORM_CMD output -raw cloudwatch_log_group)
+    WEB_LOG_GROUP=$($TERRAFORM_CMD output -raw web_log_group)
     REGION="us-east-2"
-    $AWS_CMD logs tail $LOG_GROUP --follow --region $REGION
+    echo "📋 Tailing logs for web Lambda..."
+    $AWS_CMD logs tail $WEB_LOG_GROUP --follow --region $REGION
 
-# SSH into AWS ECS container
-aws-shell:
+# View sync Lambda logs
+aws-logs-sync:
     #!/usr/bin/env bash
     set -euo pipefail
     cd deployment/terraform
-
     AWS_CMD="${AWS_CMD:-aws}"
     TERRAFORM_CMD="${TERRAFORM_CMD:-terraform}"
-
-    CLUSTER=$($TERRAFORM_CMD output -raw ecs_cluster_name)
-    SERVICE=$($TERRAFORM_CMD output -raw ecs_service_name)
+    SYNC_LOG_GROUP=$($TERRAFORM_CMD output -raw sync_log_group)
     REGION="us-east-2"
+    echo "📋 Tailing logs for sync Lambda..."
+    $AWS_CMD logs tail $SYNC_LOG_GROUP --follow --region $REGION
 
-    echo "🔍 Finding running task..."
-    TASK_ARN=$($AWS_CMD ecs list-tasks \
-        --cluster $CLUSTER \
-        --service-name $SERVICE \
-        --query 'taskArns[0]' \
-        --output text \
-        --region $REGION)
-
-    if [ "$TASK_ARN" = "None" ] || [ -z "$TASK_ARN" ]; then
-        echo "❌ No running tasks found"
-        exit 1
-    fi
-
-    echo "🐚 Opening shell in task..."
-    $AWS_CMD ecs execute-command \
-        --cluster $CLUSTER \
-        --task $TASK_ARN \
-        --container castalia-web \
-        --command "/bin/bash" \
-        --interactive \
-        --region $REGION
-
-# Check AWS deployment status
+# Check Lambda function status
 aws-status:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -334,16 +329,64 @@ aws-status:
     AWS_CMD="${AWS_CMD:-aws}"
     TERRAFORM_CMD="${TERRAFORM_CMD:-terraform}"
 
-    CLUSTER=$($TERRAFORM_CMD output -raw ecs_cluster_name)
-    SERVICE=$($TERRAFORM_CMD output -raw ecs_service_name)
+    WEB_FUNCTION=$($TERRAFORM_CMD output -raw web_lambda_function_name)
+    SYNC_FUNCTION=$($TERRAFORM_CMD output -raw sync_lambda_function_name)
     REGION="us-east-2"
 
-    echo "📊 ECS Service Status:"
-    $AWS_CMD ecs describe-services \
-        --cluster $CLUSTER \
-        --services $SERVICE \
+    echo "📊 Lambda Function Status:"
+    echo ""
+    echo "Web Function:"
+    $AWS_CMD lambda get-function \
+        --function-name $WEB_FUNCTION \
         --region $REGION \
-        --query 'services[0].{Status:status,Running:runningCount,Desired:desiredCount,Pending:pendingCount}' \
+        --query '{State:Configuration.State,LastModified:Configuration.LastModified,Runtime:Configuration.PackageType,Memory:Configuration.MemorySize,Timeout:Configuration.Timeout}' \
+        --output table
+
+    echo ""
+    echo "Sync Function:"
+    $AWS_CMD lambda get-function \
+        --function-name $SYNC_FUNCTION \
+        --region $REGION \
+        --query '{State:Configuration.State,LastModified:Configuration.LastModified,Runtime:Configuration.PackageType,Memory:Configuration.MemorySize,Timeout:Configuration.Timeout}' \
+        --output table
+
+# Check EFS backup status
+aws-backup-status:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd deployment/terraform
+
+    AWS_CMD="${AWS_CMD:-aws}"
+    TERRAFORM_CMD="${TERRAFORM_CMD:-terraform}"
+
+    BACKUP_VAULT=$($TERRAFORM_CMD output -raw efs_backup_vault)
+    REGION="us-east-2"
+
+    if [ "$BACKUP_VAULT" = "null" ] || [ -z "$BACKUP_VAULT" ]; then
+        echo "❌ Backups are not enabled"
+        echo "   Enable with: enable_efs_backups = true in terraform.tfvars"
+        exit 1
+    fi
+
+    echo "🔒 EFS Backup Status"
+    echo ""
+    echo "Backup Vault: $BACKUP_VAULT"
+    echo ""
+
+    echo "📋 Recent Backup Jobs (last 5):"
+    $AWS_CMD backup list-backup-jobs \
+        --by-backup-vault-name $BACKUP_VAULT \
+        --max-results 5 \
+        --region $REGION \
+        --query 'BackupJobs[*].{CompletionDate:CompletionDate,State:State,Size:BackupSizeInBytes,ResourceType:ResourceType}' \
+        --output table
+
+    echo ""
+    echo "💾 Available Recovery Points:"
+    $AWS_CMD backup list-recovery-points-by-backup-vault \
+        --backup-vault-name $BACKUP_VAULT \
+        --region $REGION \
+        --query 'RecoveryPoints[*].{CreationDate:CreationDate,Status:Status,Size:BackupSizeInBytes}' \
         --output table
 
 # Destroy AWS infrastructure
@@ -356,10 +399,13 @@ destroy:
 
     echo "⚠️  WARNING: This will destroy all AWS infrastructure!"
     echo "   This includes:"
-    echo "   - ECS cluster and service"
+    echo "   - Lambda functions (web and sync)"
     echo "   - EFS filesystem and data"
-    echo "   - Load balancer"
+    echo "   - Backup vault and recovery points"
+    echo "   - API Gateway"
     echo "   - VPC and networking"
+    echo ""
+    echo "💡 Tip: Check backup status first with: just aws-backup-status"
     echo ""
     read -p "Are you sure? Type 'destroy' to confirm: " CONFIRM
 

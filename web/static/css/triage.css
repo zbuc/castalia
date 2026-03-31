@@ -639,3 +639,83 @@
     background: rgba(0, 0, 0, 0.7);
     z-index: 1999;
 }
+
+/* ===== Environment and Network Badges ===== */
+.env-badge {
+    display: inline-block;
+    padding: 4px var(--spacing-md);
+    border-radius: 3px;
+    font-size: var(--font-size-xs);
+    font-weight: bold;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.env-badge.env-prod {
+    background: #4d1f1f;
+    color: #ff6b6b;
+    border: 1px solid #ff6b6b;
+}
+
+.env-badge.env-staging {
+    background: #4d3d1f;
+    color: #ffa94d;
+    border: 1px solid #ffa94d;
+}
+
+.env-badge.env-dev {
+    background: #1f4d3d;
+    color: #51cf66;
+    border: 1px solid #51cf66;
+}
+
+.env-badge.env-test {
+    background: #2d3d4d;
+    color: #74c0fc;
+    border: 1px solid #74c0fc;
+}
+
+.network-badge {
+    display: inline-block;
+    padding: 4px var(--spacing-md);
+    border-radius: 3px;
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+}
+
+.network-badge.network-public {
+    background: #4d1f1f;
+    color: #ff8787;
+    border: 1px solid #ff6b6b;
+}
+
+.network-badge.network-private {
+    background: #1f3d4d;
+    color: #74c0fc;
+    border: 1px solid #4c9eff;
+}
+
+/* ===== CVSS Adjustments Section ===== */
+.cvss-adjustments {
+    background: var(--bg-panel);
+    padding: var(--spacing-md);
+    margin: var(--spacing-lg) 0;
+    border-left: 3px solid var(--accent-secondary);
+    border-radius: 4px;
+}
+
+.cvss-adjustments-header {
+    font-size: var(--font-size-sm);
+    color: var(--accent-secondary);
+    margin-bottom: 6px;
+    font-weight: bold;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.cvss-adjustments-content {
+    color: var(--text-primary);
+    font-size: var(--font-size-sm);
+    line-height: 1.6;
+    font-style: italic;
+}

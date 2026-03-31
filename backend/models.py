@@ -11,6 +11,8 @@ from pydantic import BaseModel, Field
 
 class Finding(BaseModel):
     """Vulnerability finding model."""
+    model_config = {"extra": "ignore"}  # Ignore extra fields from database
+
     id: str
     cve_id: Optional[str] = None
     vulnerability_type: Optional[str] = None
@@ -28,6 +30,22 @@ class Finding(BaseModel):
     status: Optional[str] = None
     first_seen: Optional[str] = None
     last_seen: Optional[str] = None
+    # Rich metadata fields (AWS Inspector metadata, NOT tags)
+    resource_name: Optional[str] = None  # Derived from Name tag OR function name
+    platform: Optional[str] = None  # AWS platform/runtime info
+    image_id: Optional[str] = None  # AMI ID or container image hash
+    has_public_ip: Optional[bool] = None  # Network exposure
+    # Generic tags (completely arbitrary, user-defined)
+    resource_tags: Optional[str] = None  # JSON string of all tags
+    resource_tags_parsed: Optional[Dict[str, str]] = None  # Parsed tags dict
+    # CVSS score adjustments from AWS Inspector
+    cvss_adjustments: Optional[str] = None  # JSON string
+    cvss_adjustments_parsed: Optional[List[Any]] = None
+    cvss_adjustments_summary: Optional[str] = None
+    # ECR image tags (for container images)
+    image_tags: Optional[str] = None  # JSON string
+    image_tags_parsed: Optional[List[str]] = None
+    repository_name: Optional[str] = None  # ECR repository name
 
 
 class FindingWithDecision(Finding):

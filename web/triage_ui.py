@@ -114,8 +114,9 @@ def init_db():
             iam_role TEXT,
             platform TEXT,
             image_id TEXT,
-            compliance_environment TEXT,
-            service_identifier TEXT,
+            resource_name TEXT,
+            repository_name TEXT,
+            image_tags TEXT,
             raw_finding TEXT
         )
     """)
@@ -386,6 +387,52 @@ def log_ticket_operation(
         pass  # Don't block if queue is full
 
 
+def enrich_finding(finding_row):
+    """
+    Enrich a finding dict with parsed JSON fields and derived values.
+
+    Args:
+        finding_row: sqlite3.Row object from database query
+
+    Returns:
+        Dict with enriched finding data
+    """
+    if not finding_row:
+        return None
+
+    finding = dict(finding_row)
+
+    # Parse JSON fields
+    try:
+        finding['resource_tags_parsed'] = json.loads(finding.get('resource_tags', '{}'))
+    except (json.JSONDecodeError, TypeError):
+        finding['resource_tags_parsed'] = {}
+
+    try:
+        finding['cvss_adjustments_parsed'] = json.loads(finding.get('cvss_adjustments', '[]'))
+    except (json.JSONDecodeError, TypeError):
+        finding['cvss_adjustments_parsed'] = []
+
+    try:
+        finding['image_tags_parsed'] = json.loads(finding.get('image_tags', '[]'))
+    except (json.JSONDecodeError, TypeError):
+        finding['image_tags_parsed'] = []
+
+    # Create a summary of CVSS adjustments for display
+    if finding['cvss_adjustments_parsed']:
+        adjustments_summary = []
+        for adj in finding['cvss_adjustments_parsed']:
+            metric = adj.get('metric', '')
+            reason = adj.get('reason', '')
+            if reason:
+                adjustments_summary.append(reason)
+        finding['cvss_adjustments_summary'] = '; '.join(adjustments_summary)
+    else:
+        finding['cvss_adjustments_summary'] = ''
+
+    return finding
+
+
 @app.route("/")
 def index():
     """Main triage interface."""
@@ -409,6 +456,8 @@ def index():
 
     # Get finding to review
     finding_id = request.args.get("finding_id")
+    skip = request.args.get("skip") == "true"
+
     if finding_id:
         # Load specific finding by ID (for deeplinks)
         c.execute("SELECT f.* FROM findings f WHERE f.id = ?", (finding_id,))
@@ -431,20 +480,32 @@ def index():
             """)
             current_finding = c.fetchone()
     else:
-        # Get next untriaged finding (default behavior)
-        c.execute("""
-            SELECT f.*
-            FROM findings f
-            LEFT JOIN triage_decisions td ON f.id = td.finding_id
-            WHERE td.finding_id IS NULL
-            ORDER BY
-                CASE
-                    WHEN f.rule_decision IS NULL THEN 0
-                    ELSE 1
-                END,
-                f.inspector_score DESC
-            LIMIT 1
-        """)
+        # Get next untriaged finding
+        if skip:
+            # Random selection when skipping to avoid showing the same finding
+            c.execute("""
+                SELECT f.*
+                FROM findings f
+                LEFT JOIN triage_decisions td ON f.id = td.finding_id
+                WHERE td.finding_id IS NULL
+                ORDER BY RANDOM()
+                LIMIT 1
+            """)
+        else:
+            # Default: highest priority (by score, prioritizing non-rule findings)
+            c.execute("""
+                SELECT f.*
+                FROM findings f
+                LEFT JOIN triage_decisions td ON f.id = td.finding_id
+                WHERE td.finding_id IS NULL
+                ORDER BY
+                    CASE
+                        WHEN f.rule_decision IS NULL THEN 0
+                        ELSE 1
+                    END,
+                    f.inspector_score DESC
+                LIMIT 1
+            """)
         current_finding = c.fetchone()
 
     # Get recent decisions for reference
@@ -503,7 +564,7 @@ def index():
 
     return render_template(
         "triage.html",
-        finding=dict(current_finding) if current_finding else None,
+        finding=enrich_finding(current_finding),
         stats=stats,
         recent=recent_decisions,
         templates=templates,

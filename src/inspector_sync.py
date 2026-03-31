@@ -131,8 +131,10 @@ class InspectorSync:
             'iam_role': self._extract_iam_role(resource),
             'platform': self._extract_platform(resource),
             'image_id': self._extract_image_id(resource),
-            'compliance_environment': resource.get('tags', {}).get('ComplianceEnvironment', ''),
-            'service_identifier': resource.get('tags', {}).get('ServiceIdentifier', ''),
+            # Generic fields - tags are NOT extracted into individual columns
+            'resource_name': self._extract_resource_name(resource),
+            'repository_name': self._extract_repository_name(resource),
+            'image_tags': self._extract_image_tags(resource),
 
             'raw_finding': json.dumps(raw_finding)
         }
@@ -252,6 +254,39 @@ class InspectorSync:
             return ecr['imageHash']
 
         return ''
+
+    def _extract_resource_name(self, resource: Dict) -> str:
+        """Extract human-readable resource name."""
+        # Try resource tags first (EC2 instances, etc.)
+        tags = resource.get('tags', {})
+        if 'Name' in tags:
+            return tags['Name']
+
+        # For Lambda functions, extract function name
+        details = resource.get('details', {})
+        lambda_fn = details.get('awsLambdaFunction', {})
+        if 'functionName' in lambda_fn:
+            return lambda_fn['functionName']
+
+        # For ECR images, use repository name
+        ecr = details.get('awsEcrContainerImage', {})
+        if 'repositoryName' in ecr:
+            return ecr['repositoryName']
+
+        return ''
+
+    def _extract_repository_name(self, resource: Dict) -> str:
+        """Extract ECR repository name if applicable."""
+        details = resource.get('details', {})
+        ecr = details.get('awsEcrContainerImage', {})
+        return ecr.get('repositoryName', '')
+
+    def _extract_image_tags(self, resource: Dict) -> str:
+        """Extract ECR image tags as JSON string."""
+        details = resource.get('details', {})
+        ecr = details.get('awsEcrContainerImage', {})
+        image_tags = ecr.get('imageTags', [])
+        return json.dumps(image_tags)
 
     def import_to_database(self, findings: List[Dict]):
         """
@@ -404,8 +439,8 @@ class InspectorSync:
                         fixed_version, file_path, source_lambda_layer_arn, lambda_layers, inspector_score,
                         description, cvss_adjustments, package_remediation, resource_tags,
                         vpc_id, subnet_id, has_public_ip, iam_role, platform, image_id,
-                        compliance_environment, service_identifier, raw_finding
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        compliance_environment, service_identifier, resource_name, repository_name, image_tags, raw_finding
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ''', (
                     finding['id'],
                     finding['package_name'],
@@ -432,6 +467,9 @@ class InspectorSync:
                     finding.get('image_id', ''),
                     finding.get('compliance_environment', ''),
                     finding.get('service_identifier', ''),
+                    finding.get('resource_name', ''),
+                    finding.get('repository_name', ''),
+                    finding.get('image_tags', '[]'),
                     finding.get('raw_finding', '{}')
                 ))
                 imported += 1

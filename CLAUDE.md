@@ -367,22 +367,38 @@ Real-time logs stream to frontend via SSE:
 ## AWS Deployment Notes
 
 **Infrastructure:** Terraform modules in `deployment/terraform/`
-- VPC with public/private subnets
-- ECS Fargate cluster with ALB
-- EFS for SQLite database persistence (multi-container access)
-- IAM roles for Inspector API and Bedrock access
-- CloudWatch logging
+- **Lambda Functions** for serverless web app and Inspector sync (cost-optimized)
+- **API Gateway HTTP API** for public access
+- **VPC** with private subnets only (no NAT Gateway)
+- **VPC Endpoints** for AWS service access (Inspector, CloudWatch, ECR, S3)
+- **EFS** for SQLite database persistence with automatic backups
+- **IAM roles** with least-privilege permissions
+- **EventBridge** for real-time Inspector findings sync
+- **CloudWatch** logging
+
+**Alternative:** Legacy ECS Fargate deployment available in `deployment/ecs/` (shell scripts).
 
 **Key Outputs:**
-- `alb_url` - Application load balancer URL
+- `api_gateway_url` - Application URL
 - `ecr_repository_url` - Docker image repository
-- `ecs_cluster_name`, `ecs_service_name` - For CLI operations
+- `web_lambda_function_name`, `sync_lambda_function_name` - For CLI operations
+- `efs_backup_vault` - Backup vault name
 
 **Database Persistence:**
-EFS mount at `/mnt/efs/output` ensures SQLite database survives container restarts and scales across tasks.
+EFS mount at `/mnt/efs/` ensures SQLite database (`triage.db`) persists across Lambda invocations.
+
+**Backups:**
+- **Automatic daily backups** via AWS Backup (5 AM UTC)
+- **Configurable retention** (default: 35 days)
+- **Point-in-time recovery** for disaster scenarios
+- **Cost:** ~$0.05/GB-month for backup storage
+- See `deployment/terraform/README.md` "Backup and Disaster Recovery" section for restore procedures
 
 **Cost Optimization:**
-See `COST_OPTIMIZATION_ANALYSIS.md` for Lambda vs Fargate comparison for low-traffic deployments.
+Lambda deployment: **$2-8/month** (vs $102/month for ECS Fargate)
+- 92-98% cost reduction for low-traffic workloads
+- True scale-to-zero with Lambda
+- No NAT Gateway or ALB costs
 
 ## File Organization
 

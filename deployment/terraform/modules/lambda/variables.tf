@@ -47,6 +47,12 @@ variable "sync_image_uri" {
   default     = ""
 }
 
+variable "flask_debug" {
+  description = "Enable Flask debug mode (should be false for production)"
+  type        = bool
+  default     = false
+}
+
 # Network Configuration
 variable "private_subnet_ids" {
   description = "List of private subnet IDs for Lambda VPC configuration"
@@ -62,6 +68,11 @@ variable "lambda_security_group_id" {
 variable "efs_access_point_arn" {
   description = "ARN of EFS access point for Lambda"
   type        = string
+}
+
+variable "efs_mount_target_ids" {
+  description = "EFS mount target IDs (ensures mount targets are ready before Lambda)"
+  type        = list(string)
 }
 
 # IAM Configuration

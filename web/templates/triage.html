@@ -46,14 +46,42 @@
     <div class="finding-card {% if finding.rule_decision %}auto-classified{% endif %}" id="current-finding">
         <div class="finding-header">
             <span class="package-name">{{ finding.package_name }} {{ finding.package_version }}</span>
-            <span class="cve-badge severity-{{ finding.severity }}">{% if finding.cve_id %}<a href="https://nvd.nist.gov/vuln/detail/{{ finding.cve_id }}" target="_blank" rel="noopener noreferrer">{{ finding.cve_id }}</a>{% else %}No CVE{% endif %} - {{ finding.severity }}</span>
+            <div style="display: flex; gap: 8px; align-items: center;">
+                {% if finding.compliance_environment %}
+                <span class="env-badge env-{{ finding.compliance_environment|lower }}">{{ finding.compliance_environment|upper }}</span>
+                {% endif %}
+                {% if finding.has_public_ip %}
+                <span class="network-badge network-public">🌐 Public</span>
+                {% else %}
+                <span class="network-badge network-private">🔒 Private</span>
+                {% endif %}
+                <span class="cve-badge severity-{{ finding.severity }}">{% if finding.cve_id %}<a href="https://nvd.nist.gov/vuln/detail/{{ finding.cve_id }}" target="_blank" rel="noopener noreferrer">{{ finding.cve_id }}</a>{% else %}No CVE{% endif %} - {{ finding.severity }}</span>
+            </div>
         </div>
 
         <div class="finding-details">
+            {% if finding.resource_name %}
+            <div class="detail-item" style="grid-column: span 2;">
+                <span class="detail-label">Resource Name</span>
+                <span class="detail-value" style="font-weight: 600; color: #4ec9b0;">{{ finding.resource_name }}</span>
+            </div>
+            {% endif %}
             <div class="detail-item">
                 <span class="detail-label">Resource Type</span>
                 <span class="detail-value">{{ finding.resource_type }}</span>
             </div>
+            {% if finding.service_identifier %}
+            <div class="detail-item">
+                <span class="detail-label">Service</span>
+                <span class="detail-value">{{ finding.service_identifier }}</span>
+            </div>
+            {% endif %}
+            {% if finding.platform %}
+            <div class="detail-item">
+                <span class="detail-label">Platform</span>
+                <span class="detail-value">{{ finding.platform }}</span>
+            </div>
+            {% endif %}
             <div class="detail-item">
                 <span class="detail-label">Vulnerability Type</span>
                 <span class="detail-value">{{ finding.vulnerability_type or 'Unknown' }}</span>
@@ -66,6 +94,12 @@
                 <span class="detail-label">Fixed Version</span>
                 <span class="detail-value">{{ finding.fixed_version or 'Unknown' }}</span>
             </div>
+            {% if finding.image_id %}
+            <div class="detail-item">
+                <span class="detail-label">Image ID</span>
+                <span class="detail-value" style="font-size: 11px;">{{ finding.image_id }}</span>
+            </div>
+            {% endif %}
             {% if finding.file_path %}
             <div class="detail-item">
                 <span class="detail-label">File Path</span>
@@ -97,6 +131,13 @@
                 <span class="detail-value" style="font-size: 11px; word-break: break-all;">{{ finding.resource_id }}</span>
             </div>
         </div>
+
+        {% if finding.cvss_adjustments_summary %}
+        <div class="cvss-adjustments">
+            <div class="cvss-adjustments-header">📊 CVSS Score Adjustments</div>
+            <div class="cvss-adjustments-content">{{ finding.cvss_adjustments_summary }}</div>
+        </div>
+        {% endif %}
 
         {% if finding.rule_decision %}
         <div class="rule-suggestion">

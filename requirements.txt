@@ -5,6 +5,7 @@ botocore>=1.31.0
 # Web interface
 flask>=3.0.0
 flask-login>=0.6.3
+gunicorn>=21.2.0
 
 # FastAPI backend
 fastapi>=0.115.0

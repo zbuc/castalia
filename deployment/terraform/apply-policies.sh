@@ -43,11 +43,49 @@ create_or_update_policy() {
         # Get current default version
         DEFAULT_VERSION=$($AWS_CMD iam get-policy --policy-arn "$policy_arn" --query 'Policy.DefaultVersionId' --output text)
 
-        # Create new version
-        $AWS_CMD iam create-policy-version \
+        # Try to create new version, capturing output and exit code
+        ERROR_OUTPUT=$($AWS_CMD iam create-policy-version \
             --policy-arn "$policy_arn" \
             --policy-document "file://$policy_file" \
-            --set-as-default >&2
+            --set-as-default 2>&1)
+        EXIT_CODE=$?
+
+        # Check if command failed
+        if [ $EXIT_CODE -ne 0 ]; then
+            echo "$ERROR_OUTPUT" >&2
+
+            # Check if error is due to version limit
+            if echo "$ERROR_OUTPUT" | grep -q "LimitExceeded"; then
+                echo "  → Hit 5-version limit, deleting oldest non-default version..." >&2
+
+                # Get all versions sorted by creation date (oldest first)
+                OLDEST_VERSION=$($AWS_CMD iam list-policy-versions \
+                    --policy-arn "$policy_arn" \
+                    --query 'Versions[?IsDefaultVersion==`false`] | sort_by(@, &CreateDate)[0].VersionId' \
+                    --output text)
+
+                if [ -n "$OLDEST_VERSION" ] && [ "$OLDEST_VERSION" != "None" ]; then
+                    echo "  → Deleting version: $OLDEST_VERSION" >&2
+                    $AWS_CMD iam delete-policy-version \
+                        --policy-arn "$policy_arn" \
+                        --version-id "$OLDEST_VERSION" >&2
+
+                    echo "  → Retrying version creation..." >&2
+                    $AWS_CMD iam create-policy-version \
+                        --policy-arn "$policy_arn" \
+                        --policy-document "file://$policy_file" \
+                        --set-as-default >&2
+
+                    echo "  → Successfully created new version after cleanup" >&2
+                else
+                    echo "  ✗ Error: Could not find non-default version to delete" >&2
+                    return 1
+                fi
+            else
+                # Different error, propagate it
+                return 1
+            fi
+        fi
 
         echo "  → Created new policy version (old default: $DEFAULT_VERSION)" >&2
     else

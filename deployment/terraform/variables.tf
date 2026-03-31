@@ -78,6 +78,12 @@ variable "sync_timeout" {
   default     = 300
 }
 
+variable "flask_debug" {
+  description = "Enable Flask debug mode (WARNING: should be false for production)"
+  type        = bool
+  default     = false
+}
+
 # EventBridge Configuration
 variable "enable_eventbridge_sync" {
   description = "Enable EventBridge for real-time Inspector findings sync"
@@ -108,6 +114,56 @@ variable "log_retention_days" {
   description = "CloudWatch Logs retention in days"
   type        = number
   default     = 30
+}
+
+# Cost Monitoring
+variable "enable_cost_monitoring" {
+  description = "Enable CloudWatch cost monitoring for VPC endpoints"
+  type        = bool
+  default     = true
+}
+
+variable "cost_alert_email" {
+  description = "Email address to receive cost alert notifications (leave empty to skip email subscription)"
+  type        = string
+  default     = ""
+}
+
+variable "daily_data_threshold_gb" {
+  description = "Daily data transfer threshold in GB for warning alerts (approximate cost: $0.01/GB)"
+  type        = number
+  default     = 50
+}
+
+variable "per_endpoint_threshold_gb" {
+  description = "Per-endpoint daily data transfer threshold in GB"
+  type        = number
+  default     = 20
+}
+
+variable "monthly_cost_threshold" {
+  description = "Estimated monthly cost threshold in USD for alerts (includes hourly endpoint fees + data transfer)"
+  type        = number
+  default     = 40
+}
+
+variable "create_cost_dashboard" {
+  description = "Create CloudWatch dashboard for VPC endpoint costs visualization"
+  type        = bool
+  default     = true
+}
+
+# Backup Configuration
+variable "enable_efs_backups" {
+  description = "Enable AWS Backup for EFS filesystem"
+  type        = bool
+  default     = true
+}
+
+variable "backup_retention_days" {
+  description = "Number of days to retain EFS backups"
+  type        = number
+  default     = 35
 }
 
 # Rule Recommendations

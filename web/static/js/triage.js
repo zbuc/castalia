@@ -126,6 +126,46 @@ function updateSubmitButton() {
 
 // ===== Submit Decision =====
 
+// ===== Load Next Finding (SPA-style navigation) =====
+
+function loadNextFinding(skip = false) {
+    const url = skip ? '/?skip=true' : '/';
+
+    fetch(url)
+        .then(r => r.text())
+        .then(html => {
+            // Parse the HTML response
+            const parser = new DOMParser();
+            const doc = parser.parseFromString(html, 'text/html');
+
+            // Replace the main content
+            const newContent = doc.querySelector('body');
+            if (newContent) {
+                // Preserve the body but replace its content
+                document.body.innerHTML = newContent.innerHTML;
+
+                // Re-run initialization scripts
+                if (typeof initializeLayers === 'function') initializeLayers();
+                if (typeof initializeSuggestion === 'function') initializeSuggestion();
+                if (typeof restoreKeyboardHelpState === 'function') restoreKeyboardHelpState();
+
+                // Re-setup sticky tooltips
+                setupStickyTooltip('.layers-link', '.layers-tooltip');
+
+                // Update page data from new page
+                if (window.pageData && window.pageData.finding) {
+                    const newUrl = `/?finding_id=${encodeURIComponent(window.pageData.finding.id)}`;
+                    window.history.pushState({}, '', newUrl);
+                }
+            }
+        })
+        .catch(err => {
+            console.error('Error loading next finding:', err);
+            // Fallback to full reload on error
+            window.location.reload();
+        });
+}
+
 function submitDecision() {
     if (!selectedDecision) {
         alert('Please select a decision');
@@ -158,7 +198,8 @@ function submitDecision() {
         if (selectedDecision === 'relevant' && pageData.jiraConfigured) {
             showTicketOptionsPrompt('single');
         } else {
-            window.location.reload();
+            // Load next finding without page reload
+            loadNextFinding();
         }
     })
     .catch(err => {
@@ -537,6 +578,8 @@ document.addEventListener('keydown', (e) => {
             e.preventDefault();
             submitDecision();
             break;
+        case 'n':
+        case 'N':
         case 'Tab':
             e.preventDefault();
             window.location.href = '/?skip=true';

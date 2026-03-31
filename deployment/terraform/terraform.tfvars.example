@@ -11,37 +11,46 @@ environment  = "production"
 # VPC Configuration
 vpc_cidr             = "10.0.0.0/16"
 availability_zones   = ["us-east-2a", "us-east-2b"]
-public_subnet_cidrs  = ["10.0.1.0/24", "10.0.2.0/24"]
 private_subnet_cidrs = ["10.0.10.0/24", "10.0.11.0/24"]
+enable_flow_logs     = false # Enable for security monitoring (~$5/month)
 
-# ECS Configuration
-container_cpu    = 512  # 0.5 vCPU
-container_memory = 1024 # 1 GB
-desired_count    = 1
+# Lambda Container Images (set after pushing to ECR)
+# Leave empty for initial deployment, then update with ECR URLs
+web_image_uri  = ""
+sync_image_uri = ""
 
-# Auto-scaling (optional)
-enable_autoscaling = false
-min_capacity       = 1
-max_capacity       = 3
+# Lambda Configuration
+web_memory_size  = 2048  # MB (1024-10240, higher = more CPU)
+web_timeout      = 60    # seconds (max 900)
+sync_memory_size = 1024  # MB
+sync_timeout     = 300   # seconds
 
-# ALB Configuration
-enable_https = false # Set to true if you have an ACM certificate
-# certificate_arn = "arn:aws:acm:us-east-2:123456789012:certificate/..." # Uncomment if enable_https = true
+# Flask Debug Mode
+# WARNING: Set to false for production (security risk if enabled)
+flask_debug = false
+
+# EventBridge Configuration
+enable_eventbridge_sync = true  # Real-time sync on new findings
+enable_scheduled_sync   = false # Optional backup full sync
+scheduled_sync_expression = "rate(1 day)" # If enable_scheduled_sync = true
 
 # Inspector Sync Configuration
-sync_interval_seconds = 3600 # 1 hour
-sync_days_back        = 30
-
-# Cost Optimization
-enable_fargate_spot = false # Set to true for 70% cost savings (may have interruptions)
-
-# Backup Configuration
-enable_efs_backup      = true
-backup_retention_days  = 30
+inspector_severity_filter = ["CRITICAL", "HIGH", "MEDIUM"]
 
 # Monitoring
-enable_container_insights = true
-log_retention_days        = 30
+log_retention_days = 30 # CloudWatch Logs retention (7, 14, 30, 60, 90, etc.)
+
+# Cost Monitoring (VPC Endpoints)
+enable_cost_monitoring    = true                         # Enable CloudWatch alarms for VPC endpoint costs
+cost_alert_email          = "your-email@example.com"     # Email for cost alerts (leave empty to skip)
+daily_data_threshold_gb   = 50                           # Alert if daily data transfer exceeds this (~$0.50/day)
+per_endpoint_threshold_gb = 20                           # Alert if any endpoint exceeds this per day
+monthly_cost_threshold    = 40                           # Alert if estimated monthly cost exceeds this ($)
+create_cost_dashboard     = true                         # Create CloudWatch dashboard for cost visualization
+
+# Backup Configuration
+enable_efs_backups    = true  # Enable AWS Backup for EFS database
+backup_retention_days = 35    # How long to keep backups (days)
 
 # Rule Recommendations
 rule_recommendation_min_confidence = 0.85
@@ -49,7 +58,6 @@ rule_recommendation_min_samples    = 5
 
 # Additional Tags
 additional_tags = {
-  Owner       = "Security Team"
-  CostCenter  = "Security"
-  Compliance  = "SOC2"
+  Owner      = "Security Team"
+  CostCenter = "Security"
 }

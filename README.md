@@ -90,6 +90,9 @@ pip install -r requirements.txt
 # Load sample data
 python scripts/load_sample_data.py
 
+# Optional: Load with AI-ready triage history (~70% pre-triaged)
+python scripts/load_sample_data.py --with-triage-history
+
 # Start triage interface
 python web/triage_ui.py
 
@@ -97,7 +100,7 @@ python web/triage_ui.py
 # Use keyboard shortcuts to quickly triage findings
 ```
 
-See **[LOCAL_DEV.md](LOCAL_DEV.md)** for complete local development guide.
+See **[LOCAL_DEV.md](LOCAL_DEV.md)** for complete local development guide and **[SAMPLE_DATA.md](SAMPLE_DATA.md)** for sample data documentation.
 
 ### Production Deployment (AWS ECS)
 
@@ -238,8 +241,10 @@ castalia/
 ### AWS Integration
 - 🔄 **Inspector API sync** - Pull findings directly from AWS Inspector
 - 📝 **Suppression rules** - Push triage decisions back to Inspector
-- ☁️  **ECS deployment** - Production-ready container deployment
-- 💾 **EFS persistence** - SQLite database on EFS for multi-container access
+- ⚡ **Lambda deployment** - Cost-optimized serverless ($2-8/month)
+- 💾 **EFS persistence** - SQLite database on EFS with automatic backups
+- 🔒 **Daily backups** - AWS Backup with configurable retention (35 days default)
+- 🛡️ **Disaster recovery** - Point-in-time restore capability
 
 ### Rule Recommendations
 - 🧠 **Pattern detection** - Learns from your triage decisions (4 pattern types)
@@ -264,6 +269,7 @@ castalia/
 
 ### Getting Started
 - **[Local Development](LOCAL_DEV.md)** - Production-like local dev with Justfile
+- **[Sample Data](SAMPLE_DATA.md)** - Sample findings and triage history for testing AI features
 - **[AWS Inspector Data Export](INSPECTOR_DATA_EXPORT.md)** - Export production findings for local development
 - **[Deployment Summary](DEPLOYMENT_SUMMARY.md)** - Quick start for AWS deployment
 

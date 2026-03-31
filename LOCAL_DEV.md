@@ -335,6 +335,216 @@ python src/pre_triage_classifier.py --days 7
 
 **Note**: Pre-triage requires AWS credentials with Bedrock access. For local dev without AWS, pre-triage suggestions will not be generated (manual triage still works).
 
+### Testing Bedrock Features Locally
+
+Castalia has three features that use AWS Bedrock:
+1. **Pre-Triage Classifier**: AI-suggested triage decisions (relevant/irrelevant/investigate)
+2. **Remediation Suggester**: AI-generated remediation steps for vulnerabilities
+3. **Bedrock Classifier**: Standalone classification fallback (not actively used)
+
+#### Option 1: Testing Without AWS Credentials (Default)
+
+Both Bedrock features are **disabled by default** with graceful fallbacks:
+
+```bash
+# .env (default behavior)
+ENABLE_PRE_TRIAGE=false                  # Pre-triage disabled
+ENABLE_REMEDIATION_SUGGESTIONS=false     # Remediation AI disabled
+
+# Start development - everything works without AWS
+just dev
+
+# Test manual triage workflow
+open http://localhost:5000
+```
+
+**What works without AWS Bedrock:**
+- ✅ Manual triage with keyboard shortcuts (1/2/3 for decisions)
+- ✅ Bulk apply operations
+- ✅ Rule recommendations based on triage patterns
+- ✅ Jira ticket integration
+- ✅ All database operations
+- ✅ Remediation templates (fallback suggestions without AI)
+
+**What doesn't work:**
+- ❌ AI-generated pre-triage suggestions
+- ❌ AI-generated remediation steps
+
+#### Option 2: Testing With AWS Bedrock Access
+
+If you have AWS credentials with Bedrock access:
+
+```bash
+# 1. Configure environment (.env)
+ENABLE_PRE_TRIAGE=true
+ENABLE_REMEDIATION_SUGGESTIONS=true
+AWS_BEDROCK_REGION=us-east-1
+BEDROCK_MODEL_ID=anthropic.claude-3-5-sonnet-20241022-v2:0
+
+# 2. Set AWS credentials
+export AWS_ACCESS_KEY_ID=your_key
+export AWS_SECRET_ACCESS_KEY=your_secret
+# Or use AWS_PROFILE=your-profile
+
+# 3. Load sample data WITH triage history for AI learning
+python scripts/load_sample_data.py --with-triage-history
+
+# 4. Run pre-triage classification
+ENABLE_PRE_TRIAGE=true python src/pre_triage_classifier.py --days 30 --min-confidence 0.70
+
+# 5. Test AI features in UI
+just dev
+open http://localhost:5000
+```
+
+**What the --with-triage-history flag does:**
+- Generates ~70% of findings with realistic triage decisions
+- Creates consistent patterns for AI to learn from:
+  - Specific CVEs marked "irrelevant" consistently
+  - Critical packages (openssl, boto3) marked "relevant"
+  - Lambda layer findings marked "mitigated"
+  - Variety of analysts and rationales
+- Leaves ~30% untriaged for testing AI suggestions
+
+**Testing workflow with Bedrock:**
+```bash
+# 1. Load data with history
+python scripts/load_sample_data.py --with-triage-history
+
+# 2. View pre-triage stats
+open http://localhost:5000/pre_triage_stats
+
+# 3. Triage remaining findings with AI suggestions
+open http://localhost:5000
+# Look for 💡 icons showing AI suggestions
+
+# 4. Test remediation suggester
+# Click "Suggest Remediation" button on a finding
+
+# 5. Check accuracy tracking
+# Accept/modify AI suggestions and submit
+# View accuracy dashboard to see how AI is learning
+```
+
+#### Option 3: Unit Tests With Mocking (No AWS Required)
+
+The codebase includes comprehensive mocked tests for Bedrock features:
+
+```bash
+# Run all pre-triage tests (uses mocking, no AWS needed)
+pytest tests/test_pre_triage.py -v
+
+# Run specific test
+pytest tests/test_pre_triage.py::test_classify_with_bedrock_success -v
+
+# All tests use unittest.mock - no real Bedrock calls
+just test
+```
+
+**Using the Bedrock mock helper in your own tests:**
+```python
+from tests.helpers.bedrock_mock import (
+    create_bedrock_response,
+    create_bedrock_mock,
+    get_template
+)
+
+# Create a custom mock response
+mock_response = create_bedrock_response(
+    decision='irrelevant',
+    confidence=0.85,
+    rationale='VPC isolated, no public exposure'
+)
+
+# Use pre-built templates
+mock_bedrock = create_bedrock_mock(get_template('irrelevant_vpc_isolation'))
+
+# Multiple responses for integration tests
+from tests.helpers.bedrock_mock import create_bedrock_multi_response
+
+mock_bedrock = create_bedrock_multi_response(
+    create_bedrock_response('irrelevant', 0.88, 'First group'),
+    create_bedrock_response('relevant', 0.75, 'Second group')
+)
+```
+
+**Available mock templates:**
+- `irrelevant_vpc_isolation` - Instance in isolated VPC
+- `relevant_public_facing` - Public Lambda requiring patch
+- `mitigated_waf` - WAF rules deployed
+- `investigate_uncertain` - Requires further analysis
+- `low_confidence` - Insufficient context
+
+#### Cost Considerations for Bedrock Testing
+
+**Pricing** (AWS Bedrock Claude 3.5 Sonnet):
+- Input: $0.003 per 1K tokens
+- Output: $0.015 per 1K tokens
+
+**Estimated local development costs:**
+```bash
+# Pre-triage classifier (groups findings efficiently)
+100 findings in 10 groups = 10 Bedrock calls
+~2K input, ~150 output tokens each = ~$0.08 total
+
+# Remediation suggester (per finding)
+20 suggestions = 20 Bedrock calls
+~2K input, ~150 output tokens each = ~$0.16 total
+
+# Typical dev session: ~$0.25
+```
+
+**Cost optimization in pre-triage:**
+- Findings grouped by `package|resource_type`
+- 1 API call classifies 5-50 findings
+- 90% cost reduction vs per-finding classification
+
+#### Troubleshooting Bedrock Features
+
+**"Pre-triage suggestions not appearing":**
+```bash
+# 1. Check if enabled
+grep ENABLE_PRE_TRIAGE .env
+# Should be: ENABLE_PRE_TRIAGE=true
+
+# 2. Check AWS credentials
+aws sts get-caller-identity
+
+# 3. Verify historical data exists
+sqlite3 output/triage.db "SELECT COUNT(*) FROM triage_decisions;"
+# Should have 5+ decisions for patterns
+
+# 4. Check Bedrock model access
+aws bedrock list-foundation-models --region us-east-1 | grep claude-3
+
+# 5. Run pre-triage manually with verbose output
+ENABLE_PRE_TRIAGE=true python src/pre_triage_classifier.py --days 30 -v
+```
+
+**"Bedrock API errors":**
+```bash
+# Check region configuration
+echo $AWS_BEDROCK_REGION
+# Should match where Claude 3.5 Sonnet is available
+
+# Verify IAM permissions
+aws bedrock invoke-model --model-id anthropic.claude-3-haiku-20240307-v1:0 \
+  --body '{"prompt":"test"}' --region us-east-1
+# Should require: bedrock:InvokeModel permission
+```
+
+**"Tests failing with parameter errors":**
+```bash
+# Fixed in recent update: use_aws -> use_bedrock
+# Update tests if you see this error:
+# TypeError: __init__() got an unexpected keyword argument 'use_aws'
+
+# Should be:
+PreTriageClassifier(db_path=db, use_bedrock=False)  # Correct
+# Not:
+PreTriageClassifier(db_path=db, use_aws=False)      # Old, incorrect
+```
+
 ## Hot Reload
 
 ### What Auto-Reloads?

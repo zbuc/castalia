@@ -5,6 +5,11 @@
 data "aws_region" "current" {}
 data "aws_caller_identity" "current" {}
 
+# Local value to ensure mount targets are ready
+locals {
+  efs_ready = length(var.efs_mount_target_ids) > 0 ? var.efs_mount_target_ids : []
+}
+
 # ECR Repository for Lambda container images
 resource "aws_ecr_repository" "main" {
   name                 = "${var.project_name}-${var.environment}"
@@ -86,7 +91,7 @@ resource "aws_cloudwatch_log_group" "sync" {
   }
 }
 
-# Lambda Function for Web App (Flask)
+# Lambda Function for Web App (Flask with AWS Lambda Web Adapter)
 resource "aws_lambda_function" "web" {
   function_name = "${var.project_name}-${var.environment}-web"
   role          = var.lambda_execution_role_arn
@@ -94,13 +99,16 @@ resource "aws_lambda_function" "web" {
   package_type  = "Image"
   image_uri     = var.web_image_uri != "" ? var.web_image_uri : "${aws_ecr_repository.main.repository_url}:latest"
 
+  # AWS Lambda Web Adapter handles the HTTP server
+  # No custom command needed - uses CMD from Dockerfile (Gunicorn)
+
   memory_size = var.web_memory_size
   timeout     = var.web_timeout
 
   environment {
     variables = {
-      DB_PATH   = "/mnt/efs/triage.db"
-      FLASK_ENV = var.environment
+      DB_PATH     = "/mnt/efs/triage.db"
+      FLASK_DEBUG = var.flask_debug ? "1" : "0"
     }
   }
 
@@ -114,10 +122,19 @@ resource "aws_lambda_function" "web" {
     security_group_ids = [var.lambda_security_group_id]
   }
 
-  # Wait for EFS mount targets
+  # Wait for EFS mount targets to be available
+  # Mount targets must be in "available" state before Lambda can connect
   depends_on = [
     aws_cloudwatch_log_group.web
   ]
+
+  lifecycle {
+    # Reference mount target IDs to create implicit dependency
+    precondition {
+      condition     = length(local.efs_ready) > 0
+      error_message = "EFS mount targets must be created before Lambda function."
+    }
+  }
 
   tags = {
     Name = "${var.project_name}-${var.environment}-web"
@@ -134,7 +151,7 @@ resource "aws_lambda_function" "sync" {
 
   # Override command to use sync handler
   image_config {
-    command = ["lambda.sync_handler.lambda_handler"]
+    command = ["sync_handler.lambda_handler"]
   }
 
   memory_size = var.sync_memory_size
@@ -158,9 +175,18 @@ resource "aws_lambda_function" "sync" {
     security_group_ids = [var.lambda_security_group_id]
   }
 
+  # Wait for EFS mount targets to be available
   depends_on = [
     aws_cloudwatch_log_group.sync
   ]
+
+  lifecycle {
+    # Reference mount target IDs to create implicit dependency
+    precondition {
+      condition     = length(local.efs_ready) > 0
+      error_message = "EFS mount targets must be created before Lambda function."
+    }
+  }
 
   tags = {
     Name = "${var.project_name}-${var.environment}-sync"

@@ -216,7 +216,7 @@ def sample_findings():
 @pytest.fixture
 def classifier_with_db(temp_db):
     """Create a classifier instance with test database."""
-    return PreTriageClassifier(db_path=temp_db, use_aws=False)
+    return PreTriageClassifier(db_path=temp_db, use_bedrock=False)
 
 
 def insert_findings(db_path, findings):
@@ -427,7 +427,7 @@ def test_build_bedrock_prompt_response_format(classifier_with_db, sample_finding
 
 # ==================== Unit Tests: Bedrock Classification (Mocked) ====================
 
-@patch('pre_triage_classifier.boto3.client')
+@patch('boto3.client')
 def test_classify_with_bedrock_success(mock_boto_client, classifier_with_db, sample_findings, temp_db):
     """Test successful classification with mocked Bedrock response."""
     insert_findings(temp_db, sample_findings)
@@ -458,7 +458,7 @@ def test_classify_with_bedrock_success(mock_boto_client, classifier_with_db, sam
     mock_bedrock.converse.return_value = mock_response
 
     # Re-create classifier to pick up mock
-    classifier = PreTriageClassifier(db_path=temp_db, use_aws=True)
+    classifier = PreTriageClassifier(db_path=temp_db, use_bedrock=True)
     classifier._bedrock = mock_bedrock
 
     finding = sample_findings[0]
@@ -472,7 +472,7 @@ def test_classify_with_bedrock_success(mock_boto_client, classifier_with_db, sam
     assert result['cost'] > 0
 
 
-@patch('pre_triage_classifier.boto3.client')
+@patch('boto3.client')
 def test_classify_with_bedrock_invalid_json(mock_boto_client, classifier_with_db, sample_findings, temp_db):
     """Test handling of invalid JSON response from Bedrock."""
     insert_findings(temp_db, sample_findings)
@@ -496,7 +496,7 @@ def test_classify_with_bedrock_invalid_json(mock_boto_client, classifier_with_db
     }
     mock_bedrock.converse.return_value = mock_response
 
-    classifier = PreTriageClassifier(db_path=temp_db, use_aws=True)
+    classifier = PreTriageClassifier(db_path=temp_db, use_bedrock=True)
     classifier._bedrock = mock_bedrock
 
     finding = sample_findings[0]
@@ -668,7 +668,7 @@ def test_accuracy_tracking_incorrect_prediction(temp_db, sample_findings):
 
 # ==================== Integration Test: End-to-End ====================
 
-@patch('pre_triage_classifier.boto3.client')
+@patch('boto3.client')
 def test_end_to_end_classification_flow(mock_boto_client, temp_db, sample_findings):
     """Integration test for complete classification flow."""
     insert_findings(temp_db, sample_findings)
@@ -731,7 +731,7 @@ def test_end_to_end_classification_flow(mock_boto_client, temp_db, sample_findin
     mock_bedrock.converse.side_effect = [openssl_response, nginx_response]
 
     # Run classification
-    classifier = PreTriageClassifier(db_path=temp_db, use_aws=True)
+    classifier = PreTriageClassifier(db_path=temp_db, use_bedrock=True)
     classifier._bedrock = mock_bedrock
 
     stats = classifier.run_batch_classification(days_back=30, min_confidence=0.70)

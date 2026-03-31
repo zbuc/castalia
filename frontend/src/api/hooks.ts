@@ -140,11 +140,13 @@ export const useArchivedFindings = (page: number = 1) => {
 
 // ===== Triage Hooks =====
 
-export const useNextFinding = () => {
+export const useNextFinding = (skip: boolean = false) => {
   return useQuery<Finding | null>({
-    queryKey: ['nextFinding'],
+    queryKey: ['nextFinding', skip],
     queryFn: async () => {
-      const { data } = await apiClient.get('/triage/next-finding');
+      const { data } = await apiClient.get('/triage/next-finding', {
+        params: { skip },
+      });
       return data;
     },
   });
@@ -262,7 +264,10 @@ export const useTicketStatus = (findingId: string | undefined) => {
   return useQuery<{ has_ticket: boolean; ticket_id?: string; ticket_url?: string }>({
     queryKey: ['ticketStatus', findingId],
     queryFn: async () => {
-      const { data} = await apiClient.get(`/tickets/status/${findingId}`);
+      // Use query parameter to avoid issues with encoded slashes in path
+      const { data} = await apiClient.get('/tickets/status', {
+        params: { finding_id: findingId },
+      });
       return data;
     },
     enabled: !!findingId,

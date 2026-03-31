@@ -75,6 +75,8 @@ module "efs" {
   vpc_id                    = module.vpc.vpc_id
   private_subnet_ids        = module.vpc.private_subnet_ids
   lambda_security_group_id  = module.lambda_iam.lambda_security_group_id
+  enable_backups            = var.enable_efs_backups
+  backup_retention_days     = var.backup_retention_days
 }
 
 # Lambda Module
@@ -93,6 +95,7 @@ module "lambda" {
 
   # EFS
   efs_access_point_arn = module.efs.access_point_arn
+  efs_mount_target_ids = module.efs.mount_target_ids
 
   # Container images
   web_image_uri  = var.web_image_uri
@@ -103,9 +106,25 @@ module "lambda" {
   web_timeout           = var.web_timeout
   sync_memory_size      = var.sync_memory_size
   sync_timeout          = var.sync_timeout
+  flask_debug           = var.flask_debug
 
   # EventBridge and Inspector configuration
   enable_scheduled_sync      = var.enable_scheduled_sync
   sync_schedule_expression   = var.scheduled_sync_expression
   inspector_severity_filter  = var.inspector_severity_filter
+}
+
+# Monitoring Module (CloudWatch alarms for VPC endpoint costs)
+module "monitoring" {
+  source = "./modules/monitoring"
+
+  project_name             = var.project_name
+  environment              = var.environment
+  enable_cost_monitoring   = var.enable_cost_monitoring
+  alert_email              = var.cost_alert_email
+  vpc_endpoint_ids         = module.vpc.vpc_endpoint_ids
+  daily_data_threshold_gb  = var.daily_data_threshold_gb
+  per_endpoint_threshold_gb = var.per_endpoint_threshold_gb
+  monthly_cost_threshold   = var.monthly_cost_threshold
+  create_dashboard         = var.create_cost_dashboard
 }

@@ -12,24 +12,26 @@ import { BulkApplyModal } from '../components/BulkApplyModal';
 import { CreateTicketModal } from '../components/CreateTicketModal';
 import { LinkTicketModal } from '../components/LinkTicketModal';
 import { Tooltip } from '../components/Tooltip';
-import { LogPanel } from '../components/LogPanel';
+import { ResourceTags } from '../components/ResourceTags';
 import styles from './TriagePage.module.css';
 
 export const TriagePage: React.FC = () => {
   const queryClient = useQueryClient();
 
-  // Parse URL query parameter for specific finding_id
-  const urlParams = new URLSearchParams(window.location.search);
-  const findingIdFromUrl = urlParams.get('finding_id') || undefined;
+  // Track current finding ID in state (source of truth)
+  const [currentFindingId, setCurrentFindingId] = useState<string | undefined>(() => {
+    const urlParams = new URLSearchParams(window.location.search);
+    return urlParams.get('finding_id') || undefined;
+  });
 
   // Always call both hooks (React rules of hooks require this)
-  // useFinding will be disabled when findingIdFromUrl is undefined
-  const { data: specificFinding, isLoading: loadingSpecific } = useFinding(findingIdFromUrl);
+  // useFinding will be disabled when currentFindingId is undefined
+  const { data: specificFinding, isLoading: loadingSpecific } = useFinding(currentFindingId);
   const { data: nextFinding, isLoading: loadingNext } = useNextFinding();
 
   // Determine which finding to use based on whether we have a specific ID
-  const finding = findingIdFromUrl ? specificFinding : nextFinding;
-  const loadingFinding = findingIdFromUrl ? loadingSpecific : loadingNext;
+  const finding = currentFindingId ? specificFinding : nextFinding;
+  const loadingFinding = currentFindingId ? loadingSpecific : loadingNext;
 
   const { data: suggestion } = usePreTriageSuggestion(finding?.id);
   const { data: stats } = useStats();
@@ -44,6 +46,15 @@ export const TriagePage: React.FC = () => {
 
   const { data: ticketConfig } = useTicketConfiguration();
   const { data: ticketStatus } = useTicketStatus(finding?.id);
+
+  // Update URL and state when finding changes
+  useEffect(() => {
+    if (finding?.id && finding.id !== currentFindingId) {
+      setCurrentFindingId(finding.id);
+      const newUrl = `${window.location.pathname}?finding_id=${encodeURIComponent(finding.id)}`;
+      window.history.pushState({}, '', newUrl);
+    }
+  }, [finding?.id, currentFindingId]);
 
   // Reset when finding changes
   useEffect(() => {
@@ -62,17 +73,40 @@ export const TriagePage: React.FC = () => {
 
     const timeSpent = Math.floor((Date.now() - startTime) / 1000);
 
-    submitDecisionMutation.mutate({
-      finding_id: finding.id,
-      decision: selectedDecision,
-      rationale: rationale || 'No rationale provided',
-      time_spent: timeSpent,
-    });
+    submitDecisionMutation.mutate(
+      {
+        finding_id: finding.id,
+        decision: selectedDecision,
+        rationale: rationale || 'No rationale provided',
+        time_spent: timeSpent,
+      },
+      {
+        onSuccess: () => {
+          // Clear the specific finding ID to load next finding
+          setCurrentFindingId(undefined);
+        },
+      }
+    );
   };
 
   const handleSkip = () => {
-    // Invalidate queries to get next finding
-    queryClient.invalidateQueries({ queryKey: ['nextFinding'] });
+    // Clear the specific finding ID to use nextFinding query
+    setCurrentFindingId(undefined);
+
+    // Force refetch with skip=true by invalidating and refetching
+    // with a unique query key, then update the main query
+    queryClient.fetchQuery({
+      queryKey: ['nextFinding', true, Date.now()], // unique key
+      queryFn: async () => {
+        const apiClient = (await import('../api/client')).default;
+        const { data } = await apiClient.get('/triage/next-finding', {
+          params: { skip: true },
+        });
+        // Update the main nextFinding cache with this result
+        queryClient.setQueryData(['nextFinding', false], data);
+        return data;
+      },
+    });
   };
 
   const handleTemplateClick = (template: string) => {
@@ -319,6 +353,11 @@ export const TriagePage: React.FC = () => {
             </div>
           )}
 
+          {/* Resource Tags */}
+          {finding.resource_tags_parsed && (
+            <ResourceTags tags={finding.resource_tags_parsed} />
+          )}
+
           {/* Ticket Integration */}
           {ticketConfig?.jira_configured && (
             <div className={styles.ticketSection}>
@@ -450,7 +489,6 @@ export const TriagePage: React.FC = () => {
       </div>
 
       <KeyboardShortcutsHelp />
-      <LogPanel />
 
       {showCreateTicketModal && finding && (
         <CreateTicketModal
@@ -481,6 +519,8 @@ export const TriagePage: React.FC = () => {
           currentRationale={rationale}
           onClose={() => setShowBulkModal(false)}
           onSuccess={() => {
+            // Clear the specific finding ID to load next finding
+            setCurrentFindingId(undefined);
             // Invalidate queries to refresh data after bulk action
             queryClient.invalidateQueries({ queryKey: ['nextFinding'] });
             queryClient.invalidateQueries({ queryKey: ['stats'] });

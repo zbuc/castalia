@@ -22,3 +22,15 @@ variable "lambda_security_group_id" {
   description = "Security group ID of Lambda functions"
   type        = string
 }
+
+variable "enable_backups" {
+  description = "Enable AWS Backup for EFS"
+  type        = bool
+  default     = true
+}
+
+variable "backup_retention_days" {
+  description = "Number of days to retain EFS backups"
+  type        = number
+  default     = 35
+}
